@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
@@ -50,7 +49,7 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 		Sort:    sort,
 	}, page, limit)
 	if err != nil {
-		app.serverError(w, err)
+		app.handleError(w, err)
 		return
 	}
 
@@ -81,12 +80,10 @@ func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dish, err := app.dishes.ByID(id)
-	switch {
-	case errors.Is(err, menu.ErrNotFound):
-		app.notFound(w, "dish not found")
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		writeCacheableJSON(w, r, envelope{"data": dish}, "public, max-age=60")
+	if err != nil {
+		app.handleError(w, err)
+		return
 	}
+
+	writeCacheableJSON(w, r, envelope{"data": dish}, "public, max-age=60")
 }

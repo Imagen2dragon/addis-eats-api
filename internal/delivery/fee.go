@@ -11,6 +11,9 @@ const FreeDeliveryThresholdSantim = 50000
 // ErrUnservedArea indicates that Addis Eats does not deliver to the requested area.
 var ErrUnservedArea = errors.New("unserved delivery area")
 
+// ServedAreas lists every delivery zone currently supported by Addis Eats.
+var ServedAreas = []string{"Bole", "Kazanchis", "Piassa", "Megenagna"}
+
 var areaFeesSantim = map[string]int{
 	"Bole":      3000,
 	"Kazanchis": 3500,

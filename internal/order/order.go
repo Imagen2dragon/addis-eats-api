@@ -7,6 +7,7 @@ import (
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
+	"github.com/Imagen2dragon/addis-eats-api/internal/validator"
 )
 
 var (
@@ -39,16 +40,27 @@ type Order struct {
 	PlacedAt          time.Time   `json:"placed_at"`
 }
 
-// New constructs an Order in the Placed state.
-func New(area, phone string, items []menu.Dish) Order {
+// New constructs a domain-valid Order in the Placed state, enforcing core invariants.
+func New(area, phone string, items []menu.Dish) (Order, error) {
+	// Deliberate duplicate check at domain boundary so non-HTTP callers cannot construct an empty order.
+	if len(items) == 0 {
+		return Order{}, &validator.Error{Fields: map[string]string{
+			"dish_ids": "must not be empty",
+		}}
+	}
+
 	copied := make([]menu.Dish, len(items))
 	copy(copied, items)
-	return Order{
+	o := Order{
 		Area:   area,
 		Phone:  phone,
 		Items:  copied,
 		Status: Placed,
 	}
+	if _, err := o.TotalSantim(); err != nil {
+		return Order{}, err
+	}
+	return o, nil
 }
 
 // SubtotalSantimValue returns the sum of item prices in santim.
@@ -82,6 +94,10 @@ func (o *Order) TotalSantim() (int, error) {
 	}
 
 	total := subtotal + service + fee
+	if total < 0 {
+		return 0, errors.New("order total invariant violated: negative total")
+	}
+
 	o.SubtotalSantim = subtotal
 	o.ServiceFeeSantim = service
 	o.DeliveryFeeSantim = fee
