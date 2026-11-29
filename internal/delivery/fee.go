@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// FreeDeliveryThresholdSantim is the subtotal above which delivery is free (500.00 ETB).
+// FreeDeliveryThresholdSantim is the subtotal at or above which delivery is free.
 const FreeDeliveryThresholdSantim = 50000
 
 // ErrUnservedArea indicates that Addis Eats does not deliver to the requested area.
@@ -18,7 +18,7 @@ var areaFeesSantim = map[string]int{
 	"Megenagna": 4500,
 }
 
-// FeeSantim returns the delivery fee in santim for a served Addis Ababa area.
+// FeeSantim returns the delivery fee in santim for a served area.
 func FeeSantim(area string) (int, error) {
 	fee, ok := areaFeesSantim[area]
 	if !ok {

@@ -8,7 +8,7 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 )
 
-// Status tracks an order through the Addis Eats lifecycle.
+// Status tracks an order through its lifecycle.
 type Status int
 
 const (
@@ -19,10 +19,10 @@ const (
 	Delivered
 )
 
-// ErrEmptyOrder indicates that an order has no items.
+// ErrEmptyOrder indicates that an order contains no items.
 var ErrEmptyOrder = errors.New("order has no items")
 
-// Order represents a customer food order in Addis Eats.
+// Order models a customer order.
 type Order struct {
 	ID     int
 	Items  []menu.Dish
@@ -49,7 +49,7 @@ func serviceFeeSantim(subtotal int) int {
 	return int(float64(subtotal) * 0.05)
 }
 
-// TotalSantim computes subtotal + 5% service fee + area delivery fee (free at 50000+ santim).
+// TotalSantim computes subtotal + 5% service fee + area delivery fee.
 func (o Order) TotalSantim() (int, error) {
 	if len(o.Items) == 0 {
 		return 0, ErrEmptyOrder

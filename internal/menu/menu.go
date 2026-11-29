@@ -1,22 +1,21 @@
 package menu
 
-// Dish represents a single item on the Addis Eats menu.
+import "errors"
+
+// ErrNotFound is returned when a dish cannot be found in the store.
+var ErrNotFound = errors.New("dish not found")
+
+// Dish represents a menu item on Addis Eats.
 type Dish struct {
-	Name        string
-	PriceSantim int
-	IsFasting   bool
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	PriceSantim int    `json:"price_santim"`
+	IsFasting   bool   `json:"is_fasting"`
+	Note        string `json:"note,omitempty"`
 }
 
-// Menu returns the eight seeded Addis Eats dishes with prices in santim.
-func Menu() []Dish {
-	return []Dish{
-		{Name: "Doro Wat", PriceSantim: 18500, IsFasting: false},
-		{Name: "Shiro", PriceSantim: 12000, IsFasting: true},
-		{Name: "Tibs", PriceSantim: 24000, IsFasting: false},
-		{Name: "Injera basket", PriceSantim: 4500, IsFasting: true},
-		{Name: "Misir Wat", PriceSantim: 13500, IsFasting: true},
-		{Name: "Kitfo", PriceSantim: 28000, IsFasting: false},
-		{Name: "Beyaynetu", PriceSantim: 16000, IsFasting: true},
-		{Name: "Firfir", PriceSantim: 14000, IsFasting: false},
-	}
+// DishReader defines the read contract for the menu store.
+type DishReader interface {
+	All() ([]Dish, error)
+	ByID(id string) (Dish, error)
 }

@@ -1,0 +1,16 @@
+# Addis Eats API — Day 54 Verification Calls
+
+# 1. Health check (expect 200 ok)
+curl -i http://localhost:8080/health
+
+# 2. List all dishes (expect 200 JSON array with snake_case keys)
+curl -i http://localhost:8080/menu
+
+# 3. Fetch single dish (expect 200 JSON dish object)
+curl -i http://localhost:8080/menu/d1
+
+# 4. Fetch unknown dish (expect 404 {"error":"dish not found"})
+curl -i http://localhost:8080/menu/zzz
+
+# 5. Method not allowed (expect 405 from ServeMux)
+curl -i -X POST http://localhost:8080/menu

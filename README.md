@@ -1,6 +1,6 @@
-# Addis Eats API — Day 53 (Language Fundamentals II)
+# Addis Eats API — Day 54 (Framework Foundations)
 
-In-class exercise: structured domain packages (`internal/menu`, `internal/delivery`, `internal/order`) with typed structs, pointer vs. value receivers, maps with comma-ok, and wrapped sentinel errors tested via `errors.Is`.
+In-class exercise: serve the Addis Eats menu over `net/http` using Go 1.22 method-and-path routing, implicit interface satisfaction (`menu.DishReader`), `writeJSON`/`writeError`, and configured timeouts on `http.Server`.
 
 ## Run
 
