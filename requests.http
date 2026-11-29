@@ -1,19 +1,31 @@
-# Addis Eats API — Day 56 Verification Calls
+# Addis Eats API — Day 57 Verification Calls
 
-# 1. GET /menu (default name sort + meta)
-curl -i http://localhost:8080/menu
+# 1. GET /v1/dishes (default page=1, limit=20, Cache-Control + ETag)
+curl -i http://localhost:8080/v1/dishes
 
-# 2. GET /menu?fasting=true&sort=price
-curl -i "http://localhost:8080/menu?fasting=true&sort=price"
+# 2. Conditional GET with If-None-Match (expect 304 Not Modified, empty body)
+curl -i -H 'If-None-Match: "PASTE_ETAG_HERE"' http://localhost:8080/v1/dishes
 
-# 3. GET /menu?sort=colour (expect 400)
-curl -i "http://localhost:8080/menu?sort=colour"
+# 3. GET /v1/dishes?limit=1000 (clamped to 100) and ?page=0 (expect 400)
+curl -i "http://localhost:8080/v1/dishes?limit=1000"
+curl -i "http://localhost:8080/v1/dishes?page=0"
 
-# 4. Unknown path /menuu (expect JSON 404)
-curl -i http://localhost:8080/menuu
+# 4. GET /v1/dishes/d2 (200 with Cache-Control and ETag)
+curl -i http://localhost:8080/v1/dishes/d2
 
-# 5. POST /orders then GET /orders/{id} (expect 201 with Location, then 200 with string status and RFC 3339 placed_at)
-curl -i -X POST http://localhost:8080/orders \
+# 5. POST /v1/orders, GET /v1/orders/{id} (Cache-Control: no-store), PATCH /v1/orders/{id}
+curl -i -X POST http://localhost:8080/v1/orders \
   -H "Content-Type: application/json" \
   -d '{"area":"Bole","phone":"0911223344","dish_ids":["d1","d2","d4"]}'
-curl -i http://localhost:8080/orders/o-REPLACE_ME
+
+curl -i http://localhost:8080/v1/orders/o-REPLACE_ME
+
+# Valid status transition: placed -> accepted (200)
+curl -i -X PATCH http://localhost:8080/v1/orders/o-REPLACE_ME \
+  -H "Content-Type: application/json" \
+  -d '{"status":"accepted"}'
+
+# Illegal status transition: accepted -> delivered (expect 409 Conflict)
+curl -i -X PATCH http://localhost:8080/v1/orders/o-REPLACE_ME \
+  -H "Content-Type: application/json" \
+  -d '{"status":"delivered"}'

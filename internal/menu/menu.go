@@ -34,5 +34,6 @@ type Dish struct {
 type DishReader interface {
 	All() ([]Dish, error)
 	Filter(q Query) ([]Dish, error)
+	Page(q Query, page, limit int) ([]Dish, int, error)
 	ByID(id string) (Dish, error)
 }

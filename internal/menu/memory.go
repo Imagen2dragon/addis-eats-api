@@ -38,11 +38,7 @@ func (s *MemoryStore) All() ([]Dish, error) {
 	return out, nil
 }
 
-// Filter returns dishes matching q sorted by q.Sort (defaults to name).
-func (s *MemoryStore) Filter(q Query) ([]Dish, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
+func (s *MemoryStore) filteredSortedLocked(q Query) []Dish {
 	out := make([]Dish, 0, len(s.dishes))
 	for _, d := range s.dishes {
 		if q.Fasting != nil && d.IsFasting != *q.Fasting {
@@ -65,7 +61,34 @@ func (s *MemoryStore) Filter(q Query) ([]Dish, error) {
 			return cmp.Compare(a.Name, b.Name)
 		})
 	}
-	return out, nil
+	return out
+}
+
+// Filter returns all dishes matching q sorted by q.Sort.
+func (s *MemoryStore) Filter(q Query) ([]Dish, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.filteredSortedLocked(q), nil
+}
+
+// Page returns a paginated slice of dishes matching q and the total match count.
+func (s *MemoryStore) Page(q Query, page, limit int) ([]Dish, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	all := s.filteredSortedLocked(q)
+	total := len(all)
+
+	offset := (page - 1) * limit
+	if offset >= total {
+		return []Dish{}, total, nil
+	}
+	end := min(offset+limit, total)
+
+	out := make([]Dish, end-offset)
+	copy(out, all[offset:end])
+	return out, total, nil
 }
 
 // ByID returns the dish matching id, or ErrNotFound.

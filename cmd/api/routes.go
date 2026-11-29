@@ -6,17 +6,18 @@ func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 
 	// system
-	mux.HandleFunc("GET /health", app.health)
+	mux.HandleFunc("GET /v1/health", app.health)
 
-	// menu
-	mux.HandleFunc("GET /menu", app.listDishes)
-	mux.HandleFunc("GET /menu/{id}", app.showDish)
+	// dishes
+	mux.HandleFunc("GET /v1/dishes", app.listDishes)
+	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
 
 	// orders
-	mux.HandleFunc("POST /orders", app.createOrder)
-	mux.HandleFunc("GET /orders/{id}", app.showOrder)
+	mux.HandleFunc("POST /v1/orders", app.createOrder)
+	mux.HandleFunc("GET /v1/orders/{id}", app.showOrder)
+	mux.HandleFunc("PATCH /v1/orders/{id}", app.updateOrder)
 
-	// catch-all JSON 404 for unmatched routes
+	// catch-all JSON 404
 	mux.HandleFunc("/", app.notFoundRoute)
 
 	return mux

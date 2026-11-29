@@ -16,6 +16,10 @@ type createOrderRequest struct {
 	DishIDs []string `json:"dish_ids"`
 }
 
+type patchOrderRequest struct {
+	Status *order.Status `json:"status"`
+}
+
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 
@@ -64,7 +68,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Location", "/orders/"+o.ID)
+	w.Header().Set("Location", "/v1/orders/"+o.ID)
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
 
@@ -82,6 +86,58 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		app.serverError(w, err)
 	default:
+		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, envelope{"data": o})
 	}
+}
+
+func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
+	id, err := readID(r)
+	if err != nil {
+		app.notFound(w, "order not found")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+
+	var in patchOrderRequest
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		app.badRequest(w, "malformed JSON body")
+		return
+	}
+	if in.Status == nil {
+		app.badRequest(w, "status is required")
+		return
+	}
+
+	o, err := app.orders.ByID(id)
+	if err != nil {
+		switch {
+		case errors.Is(err, order.ErrNotFound):
+			app.notFound(w, "order not found")
+		default:
+			app.serverError(w, err)
+		}
+		return
+	}
+
+	if err := o.TransitionTo(*in.Status); err != nil {
+		switch {
+		case errors.Is(err, order.ErrIllegalTransition):
+			app.conflict(w, "that transition is not allowed")
+		default:
+			app.serverError(w, err)
+		}
+		return
+	}
+
+	if err := app.orders.Update(&o); err != nil {
+		app.serverError(w, err)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{"data": o})
 }

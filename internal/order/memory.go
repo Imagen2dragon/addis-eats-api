@@ -56,3 +56,17 @@ func (s *MemoryStore) ByID(id string) (Order, error) {
 	cp.Items = append([]menu.Dish(nil), o.Items...)
 	return cp, nil
 }
+
+// Update persists changes to an existing order, or returns ErrNotFound.
+func (s *MemoryStore) Update(o *Order) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.orders[o.ID]; !ok {
+		return ErrNotFound
+	}
+	stored := *o
+	stored.Items = append([]menu.Dish(nil), o.Items...)
+	s.orders[o.ID] = &stored
+	return nil
+}

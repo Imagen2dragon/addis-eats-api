@@ -14,12 +14,15 @@ var (
 	ErrEmptyOrder = errors.New("order has no items")
 	// ErrNotFound indicates that an order ID does not exist.
 	ErrNotFound = errors.New("order not found")
+	// ErrIllegalTransition indicates that an order cannot move to the target status.
+	ErrIllegalTransition = errors.New("illegal status transition")
 )
 
 // Store defines the persistence contract for orders.
 type Store interface {
 	Create(o *Order) error
 	ByID(id string) (Order, error)
+	Update(o *Order) error
 }
 
 // Order models a customer food order in Addis Eats.
@@ -84,4 +87,27 @@ func (o *Order) TotalSantim() (int, error) {
 	o.DeliveryFeeSantim = fee
 	o.TotalSantimValue = total
 	return total, nil
+}
+
+// TransitionTo validates and applies a status change according to the order lifecycle.
+func (o *Order) TransitionTo(next Status) error {
+	allowed := false
+	switch o.Status {
+	case Placed:
+		allowed = next == Accepted || next == Cancelled
+	case Accepted:
+		allowed = next == Cooking || next == Cancelled
+	case Cooking:
+		allowed = next == OnTheWay
+	case OnTheWay:
+		allowed = next == Delivered
+	case Delivered, Cancelled:
+		allowed = false
+	}
+
+	if !allowed {
+		return fmt.Errorf("%w: %s -> %s", ErrIllegalTransition, o.Status, next)
+	}
+	o.Status = next
+	return nil
 }

@@ -16,6 +16,10 @@ func (app *application) notFound(w http.ResponseWriter, msg string) {
 	writeError(w, http.StatusNotFound, msg)
 }
 
+func (app *application) conflict(w http.ResponseWriter, msg string) {
+	writeError(w, http.StatusConflict, msg)
+}
+
 func (app *application) serverError(w http.ResponseWriter, err error) {
 	app.logger.Println(err)
 	writeError(w, http.StatusInternalServerError, "internal error")
