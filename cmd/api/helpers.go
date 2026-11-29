@@ -2,8 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 )
+
+var errInvalidID = errors.New("invalid id parameter")
 
 type envelope map[string]any
 
@@ -18,21 +25,56 @@ func writeJSON(w http.ResponseWriter, status int, data envelope) {
 	_, _ = w.Write(b)
 }
 
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, envelope{
-		"error": map[string]string{"message": msg},
-	})
+func isAlnum(c rune) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }
 
-func (app *application) badRequest(w http.ResponseWriter, msg string) {
-	writeError(w, http.StatusBadRequest, msg)
+func readID(r *http.Request) (string, error) {
+	id := r.PathValue("id")
+	if id == "" || len(id) > 32 {
+		return "", errInvalidID
+	}
+	for _, c := range id {
+		if !isAlnum(c) && c != '-' {
+			return "", errInvalidID
+		}
+	}
+	return id, nil
 }
 
-func (app *application) notFound(w http.ResponseWriter, msg string) {
-	writeError(w, http.StatusNotFound, msg)
+func readString(qs url.Values, key, def string) string {
+	if v := qs.Get(key); v != "" {
+		return v
+	}
+	return def
 }
 
-func (app *application) serverError(w http.ResponseWriter, err error) {
-	app.logger.Println(err)
-	writeError(w, http.StatusInternalServerError, "internal error")
+func readBool(qs url.Values, key string) (bool, bool) {
+	v := qs.Get(key)
+	if v == "" {
+		return false, false
+	}
+	b, err := strconv.ParseBool(v)
+	return b, err == nil
+}
+
+func readInt(qs url.Values, key string, def int) (int, error) {
+	v := qs.Get(key)
+	if v == "" {
+		return def, nil
+	}
+	return strconv.Atoi(v)
+}
+
+func readCSV(qs url.Values, key string, def []string) []string {
+	v := qs.Get(key)
+	if v == "" {
+		return def
+	}
+	return strings.Split(v, ",")
+}
+
+func readSort(qs url.Values, key, def string, allowed ...string) (string, bool) {
+	v := readString(qs, key, def)
+	return v, slices.Contains(allowed, v)
 }

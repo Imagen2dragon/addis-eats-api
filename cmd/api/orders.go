@@ -67,3 +67,21 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Location", "/orders/"+o.ID)
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
+
+func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
+	id, err := readID(r)
+	if err != nil {
+		app.notFound(w, "order not found")
+		return
+	}
+
+	o, err := app.orders.ByID(id)
+	switch {
+	case errors.Is(err, order.ErrNotFound):
+		app.notFound(w, "order not found")
+	case err != nil:
+		app.serverError(w, err)
+	default:
+		writeJSON(w, http.StatusOK, envelope{"data": o})
+	}
+}

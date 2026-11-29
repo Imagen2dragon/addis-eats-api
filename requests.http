@@ -1,33 +1,19 @@
-# Addis Eats API — Day 55 Verification Calls
+# Addis Eats API — Day 56 Verification Calls
 
-# 1. GET /menu (expect 200)
+# 1. GET /menu (default name sort + meta)
 curl -i http://localhost:8080/menu
 
-# 2. GET /menu/d2 (expect 200)
-curl -i http://localhost:8080/menu/d2
+# 2. GET /menu?fasting=true&sort=price
+curl -i "http://localhost:8080/menu?fasting=true&sort=price"
 
-# 3. GET /menu/zzz (expect 404)
-curl -i http://localhost:8080/menu/zzz
+# 3. GET /menu?sort=colour (expect 400)
+curl -i "http://localhost:8080/menu?sort=colour"
 
-# 4. POST /menu (expect 405)
-curl -i -X POST http://localhost:8080/menu
+# 4. Unknown path /menuu (expect JSON 404)
+curl -i http://localhost:8080/menuu
 
-# 5. POST /orders valid (expect 201 + Location header)
+# 5. POST /orders then GET /orders/{id} (expect 201 with Location, then 200 with string status and RFC 3339 placed_at)
 curl -i -X POST http://localhost:8080/orders \
   -H "Content-Type: application/json" \
   -d '{"area":"Bole","phone":"0911223344","dish_ids":["d1","d2","d4"]}'
-
-# 6. POST /orders bad JSON (expect 400)
-curl -i -X POST http://localhost:8080/orders \
-  -H "Content-Type: application/json" \
-  -d '{"area":"Bole","extra":1}'
-
-# 7. POST /orders unknown dish (expect 400)
-curl -i -X POST http://localhost:8080/orders \
-  -H "Content-Type: application/json" \
-  -d '{"area":"Bole","phone":"0911223344","dish_ids":["zzz"]}'
-
-# 8. POST /orders unserved area Ayat (expect 400)
-curl -i -X POST http://localhost:8080/orders \
-  -H "Content-Type: application/json" \
-  -d '{"area":"Ayat","phone":"0911223344","dish_ids":["d2"]}'
+curl -i http://localhost:8080/orders/o-REPLACE_ME

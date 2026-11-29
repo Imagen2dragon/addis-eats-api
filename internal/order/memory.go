@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"sync"
 	"time"
+
+	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 )
 
 // MemoryStore stores orders in memory protected by a read-write mutex.
@@ -35,6 +37,22 @@ func (s *MemoryStore) Create(o *Order) error {
 
 	o.ID = newID()
 	o.PlacedAt = time.Now()
-	s.orders[o.ID] = o
+	stored := *o
+	stored.Items = append([]menu.Dish(nil), o.Items...)
+	s.orders[o.ID] = &stored
 	return nil
+}
+
+// ByID returns the order matching id, or ErrNotFound.
+func (s *MemoryStore) ByID(id string) (Order, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	o, ok := s.orders[id]
+	if !ok {
+		return Order{}, ErrNotFound
+	}
+	cp := *o
+	cp.Items = append([]menu.Dish(nil), o.Items...)
+	return cp, nil
 }

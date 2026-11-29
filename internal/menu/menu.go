@@ -1,9 +1,25 @@
 package menu
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ErrNotFound is returned when a dish cannot be found in the store.
 var ErrNotFound = errors.New("dish not found")
+
+var validSorts = []string{"name", "price", "-price"}
+
+// ValidSort reports whether sort is one of the allowed menu sort keys.
+func ValidSort(sort string) bool {
+	return slices.Contains(validSorts, sort)
+}
+
+// Query specifies optional filtering and sorting for listing dishes.
+type Query struct {
+	Fasting *bool
+	Sort    string
+}
 
 // Dish represents a menu item on Addis Eats.
 type Dish struct {
@@ -17,5 +33,6 @@ type Dish struct {
 // DishReader defines the read contract for the menu store.
 type DishReader interface {
 	All() ([]Dish, error)
+	Filter(q Query) ([]Dish, error)
 	ByID(id string) (Dish, error)
 }

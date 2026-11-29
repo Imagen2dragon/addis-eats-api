@@ -9,23 +9,17 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 )
 
-// Status tracks an order through its lifecycle.
-type Status int
-
-const (
-	Placed Status = iota
-	Accepted
-	Cooking
-	OnTheWay
-	Delivered
+var (
+	// ErrEmptyOrder indicates that an order contains no items.
+	ErrEmptyOrder = errors.New("order has no items")
+	// ErrNotFound indicates that an order ID does not exist.
+	ErrNotFound = errors.New("order not found")
 )
-
-// ErrEmptyOrder indicates that an order contains no items.
-var ErrEmptyOrder = errors.New("order has no items")
 
 // Store defines the persistence contract for orders.
 type Store interface {
 	Create(o *Order) error
+	ByID(id string) (Order, error)
 }
 
 // Order models a customer food order in Addis Eats.
@@ -42,7 +36,7 @@ type Order struct {
 	PlacedAt          time.Time   `json:"placed_at"`
 }
 
-// New constructs an Order in the Placed state from validated domain inputs.
+// New constructs an Order in the Placed state.
 func New(area, phone string, items []menu.Dish) Order {
 	copied := make([]menu.Dish, len(items))
 	copy(copied, items)
@@ -54,7 +48,7 @@ func New(area, phone string, items []menu.Dish) Order {
 	}
 }
 
-// SubtotalSantim returns the sum of item prices in santim.
+// SubtotalSantimValue returns the sum of item prices in santim.
 func (o Order) SubtotalSantimValue() int {
 	total := 0
 	for _, d := range o.Items {

@@ -1,6 +1,10 @@
 package menu
 
-import "sync"
+import (
+	"cmp"
+	"slices"
+	"sync"
+)
 
 // MemoryStore holds the in-memory Addis Eats menu.
 type MemoryStore struct {
@@ -24,13 +28,43 @@ func NewMemoryStore() *MemoryStore {
 	}
 }
 
-// All returns a copy of all dishes in the menu (never nil so JSON encodes []).
+// All returns a copy of all dishes in the menu.
 func (s *MemoryStore) All() ([]Dish, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	out := make([]Dish, 0, len(s.dishes))
 	out = append(out, s.dishes...)
+	return out, nil
+}
+
+// Filter returns dishes matching q sorted by q.Sort (defaults to name).
+func (s *MemoryStore) Filter(q Query) ([]Dish, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	out := make([]Dish, 0, len(s.dishes))
+	for _, d := range s.dishes {
+		if q.Fasting != nil && d.IsFasting != *q.Fasting {
+			continue
+		}
+		out = append(out, d)
+	}
+
+	switch q.Sort {
+	case "price":
+		slices.SortFunc(out, func(a, b Dish) int {
+			return cmp.Compare(a.PriceSantim, b.PriceSantim)
+		})
+	case "-price":
+		slices.SortFunc(out, func(a, b Dish) int {
+			return cmp.Compare(b.PriceSantim, a.PriceSantim)
+		})
+	default:
+		slices.SortFunc(out, func(a, b Dish) int {
+			return cmp.Compare(a.Name, b.Name)
+		})
+	}
 	return out, nil
 }
 
