@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
+	"github.com/Imagen2dragon/addis-eats-api/internal/storage"
 	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 	"golang.org/x/time/rate"
 )
@@ -33,6 +35,8 @@ type config struct {
 	env              string
 	origins          []string
 	jwtSecret        string
+	uploadDir        string
+	maxUploadBytes   int64
 	rateLimitEnabled bool
 }
 
@@ -42,6 +46,7 @@ type application struct {
 	dishes       menu.DishStore
 	orders       order.Store
 	users        user.Store
+	files        storage.Store
 	auth         *auth.Manager
 	tokens       *auth.RefreshStore
 	apiLimiter   *rateLimiterStore
@@ -70,11 +75,25 @@ func loadConfig() config {
 		}
 	}
 
+	uploadDir := os.Getenv("UPLOAD_DIR")
+	if uploadDir == "" {
+		uploadDir = "uploads"
+	}
+
+	var maxUploadBytes int64 = 5 << 20
+	if rawMax := os.Getenv("MAX_UPLOAD_BYTES"); rawMax != "" {
+		if parsed, err := strconv.ParseInt(rawMax, 10, 64); err == nil && parsed > 0 {
+			maxUploadBytes = parsed
+		}
+	}
+
 	return config{
 		addr:             addr,
 		env:              env,
 		origins:          origins,
 		jwtSecret:        os.Getenv("JWT_SECRET"),
+		uploadDir:        uploadDir,
+		maxUploadBytes:   maxUploadBytes,
 		rateLimitEnabled: true,
 	}
 }
@@ -99,6 +118,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	fileStore, err := storage.NewLocalStore(cfg.uploadDir)
+	if err != nil {
+		logger.Error("invalid upload storage configuration", "err", err)
+		os.Exit(1)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -108,6 +133,7 @@ func main() {
 		dishes:       menu.NewMemoryStore(),
 		orders:       order.NewMemoryStore(),
 		users:        user.NewMemoryStore(),
+		files:        fileStore,
 		auth:         authMgr,
 		tokens:       auth.NewRefreshStore(),
 		apiLimiter:   newRateLimiterStore(ctx, rate.Limit(2), 4),

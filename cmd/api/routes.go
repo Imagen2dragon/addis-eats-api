@@ -32,11 +32,13 @@ func (app *application) routes() http.Handler {
 	mux.Handle("POST /v1/auth/login", app.rateLimitLogin(http.HandlerFunc(app.login)))
 	mux.Handle("POST /v1/auth/refresh", public(app.refresh))
 
-	// dishes
+	// dishes & dish images
 	mux.Handle("GET /v1/dishes", public(app.listDishes))
 	mux.Handle("GET /v1/dishes/{id}", public(app.showDish))
 	mux.Handle("POST /v1/dishes", role(app.createDish, user.RoleRestaurant))
 	mux.Handle("PATCH /v1/dishes/{id}", role(app.updateDish, user.RoleRestaurant))
+	mux.Handle("POST /v1/dishes/{id}/image", role(app.uploadDishImage, user.RoleRestaurant))
+	mux.Handle("GET /v1/dishes/{id}/image", public(app.showDishImage))
 
 	// orders
 	mux.Handle("POST /v1/orders", role(app.createOrder, user.RoleCustomer))

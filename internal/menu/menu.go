@@ -29,6 +29,9 @@ type Dish struct {
 	PriceSantim  int    `json:"price_santim"`
 	IsFasting    bool   `json:"is_fasting"`
 	Note         string `json:"note,omitempty"`
+	ImageKey     string `json:"-"`
+	ImageType    string `json:"-"`
+	ImageURL     string `json:"image_url,omitempty"`
 }
 
 // DishReader defines the read contract for the menu store.
@@ -44,4 +47,5 @@ type DishStore interface {
 	DishReader
 	Create(d *Dish) error
 	Update(d *Dish) error
+	SetImage(id, key, contentType, url string) (prevKey string, err error)
 }

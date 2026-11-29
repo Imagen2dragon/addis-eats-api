@@ -12,6 +12,7 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
+	"github.com/Imagen2dragon/addis-eats-api/internal/storage"
 	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -24,17 +25,23 @@ func newTestApp(t *testing.T) *application {
 	if err != nil {
 		t.Fatalf("NewManager failed: %v", err)
 	}
+	store, err := storage.NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocalStore failed: %v", err)
+	}
 	return &application{
 		config: config{
 			env:              "test",
 			origins:          []string{"http://localhost:3000"},
 			jwtSecret:        testJWTSecret,
+			maxUploadBytes:   5 << 20,
 			rateLimitEnabled: false,
 		},
 		logger: newDiscardLogger(),
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
 		users:  user.NewMemoryStore(),
+		files:  store,
 		auth:   mgr,
 		tokens: auth.NewRefreshStore(),
 	}

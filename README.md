@@ -1,26 +1,26 @@
-# Addis Eats API (M4 Day 63)
+# Addis Eats API (M4 Day 64)
 
-API security hardening, token-bucket rate limiting (`golang.org/x/time/rate`), mass-assignment defense, and OWASP API Security Top 10 audit for `addis-eats-api`.
+Secure multipart dish image uploads and isolated local storage for `addis-eats-api`.
 
-## SECURITY Audit
+## Upload Pipeline Security
 
-| # | Control | Implementation | Verification |
-| :--- | :--- | :--- | :--- |
-| 1 | Authentication fail-closed | HS256 JWT + `iss`/`aud`/`exp` validation (`requireAuth`); startup exits if `JWT_SECRET < 16B` | `auth_test.go`, `security_test.go` |
-| 2 | Role-based access control | `requireRole` middleware fails closed (`403`) | `policy_test.go`, `security_test.go` |
-| 3 | Object-level ownership (BOLA / API1) | Store-scoped `order.Filter`, `canViewOrder`/`canModifyDish` return `404` | `policy_test.go`, `security_test.go` |
-| 4 | Algorithm confusion & replay | `jwt.WithValidMethods([]string{"HS256"})`; single-use SHA-256 rotated refresh tokens | `auth_test.go`, `security_test.go` |
-| 5 | Secret/PII hygiene | `user.Phone` omitted from JSON & masked in `slog`; bcrypt `DummyHash`; `no-store` cache control | `security_test.go` |
-| 6 | Mass assignment defense (API3) | Role-specific PATCH DTOs (`customerPatchOrderRequest`, `courierPatchOrderRequest`, `restaurantPatchOrderRequest`) + `DisallowUnknownFields` | `security_test.go` |
-| 7 | Bounded payloads & pagination | `http.MaxBytesReader` (1 MiB -> `413`) on all writes; `limit = min(limit, 100)` on all collections | `security_test.go`, `audit.sh` |
-| 8 | Brute-force & rate limiting | Per-key `rate.Limiter` (2 rps, burst 4; login 5/min, burst 5), `RemoteAddr`-only client IP, `429` + `Retry-After` + `Warn` log | `security_test.go`, `bruteforce.sh` |
-| 9 | Transport headers & strict CORS | `nosniff`, `DENY`, `no-referrer`; exact-match `CORS_ORIGINS` allowlist | `middleware_test.go`, `security_test.go` |
+- **Multipart & body bounds:** `http.MaxBytesReader` caps total upload payload at `MAX_UPLOAD_BYTES` (default `5 MiB`, returning `413 Payload Too Large`); `ParseMultipartForm(2 << 20)` spills larger parts to temp disk files and cleans them up with `RemoveAll()`.
+- **Magic-byte sniffing (`internal/upload/validate.go`):** Reads only the first 512 bytes with `http.DetectContentType` (ignoring client `Content-Type` headers and filenames), rewinds (`Seek(0, io.SeekStart)`), and restricts uploads strictly to JPEG (`image/jpeg`), PNG (`image/png`), and WebP (`image/webp`). SVG is rejected.
+- **Dimension bounds:** Calls `image.DecodeConfig` (with `golang.org/x/image/webp` registered) to reject corrupt payloads and pixel bombs exceeding `4000x4000` (`422`).
+- **Safe sharded storage (`internal/storage/storage.go`):** Generates `crypto/rand` storage keys (`dishes/<2-char>/<32-hex><ext>`), atomically writes via `os.CreateTemp` + `os.Rename`, and enforces path confinement (`strings.HasPrefix` against cleaned `UPLOAD_DIR`).
+- **Ownership & cleanup:** Only the dish-owning restaurant (`canModifyDish`, `404` for other restaurants) may attach `POST /v1/dishes/{id}/image`; replacing an image deletes the superseded file after metadata update succeeds.
+- **Safe serving:** `GET /v1/dishes/{id}/image` serves the stored MIME type with `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=86400`.
 
-### Residual Risks
+## Environment Variables
 
-- **In-memory rate buckets & stores:** Per-instance memory state resets on restart and is not shared across horizontal replicas (move buckets and refresh/order stores to Redis/PostgreSQL before scaling horizontally).
-- **Direct peer IP assumptions:** `clientIP` reads `r.RemoteAddr` directly; when deploying behind a trusted reverse proxy or load balancer, parse `X-Forwarded-For` / `Forwarded` strictly after verifying the peer IP belongs to a trusted proxy CIDR.
-- **No TLS termination in app binary:** Production deployments must terminate HTTPS at the reverse proxy (`Caddy`/`nginx`/cloud ALB) and add `Strict-Transport-Security`.
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `JWT_SECRET` | *(required, >= 16 bytes)* | HS256 signing key |
+| `API_ADDR` | `:8080` | HTTP listen address |
+| `APP_ENV` | `production` | `development` enables text Debug logs |
+| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated exact-match allowed origins |
+| `UPLOAD_DIR` | `uploads` | Isolated root directory for stored dish images |
+| `MAX_UPLOAD_BYTES` | `5242880` (`5 MiB`) | Maximum multipart upload body size |
 
 ## Verify
 

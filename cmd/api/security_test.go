@@ -14,6 +14,7 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
+	"github.com/Imagen2dragon/addis-eats-api/internal/storage"
 	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/time/rate"
@@ -28,6 +29,10 @@ func newLimitedTestApp(t *testing.T, logBuf *bytes.Buffer) *application {
 	if err != nil {
 		t.Fatalf("NewManager failed: %v", err)
 	}
+	store, err := storage.NewLocalStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocalStore failed: %v", err)
+	}
 	logger := newDiscardLogger()
 	if logBuf != nil {
 		logger = slog.New(slog.NewJSONHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -38,12 +43,14 @@ func newLimitedTestApp(t *testing.T, logBuf *bytes.Buffer) *application {
 			env:              "test",
 			origins:          []string{"http://localhost:3000"},
 			jwtSecret:        testJWTSecret,
+			maxUploadBytes:   5 << 20,
 			rateLimitEnabled: true,
 		},
 		logger:       logger,
 		dishes:       menu.NewMemoryStore(),
 		orders:       order.NewMemoryStore(),
 		users:        user.NewMemoryStore(),
+		files:        store,
 		auth:         mgr,
 		tokens:       auth.NewRefreshStore(),
 		apiLimiter:   newRateLimiterStore(ctx, rate.Limit(2), 4),

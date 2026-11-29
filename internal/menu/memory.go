@@ -131,3 +131,20 @@ func (s *MemoryStore) Update(d *Dish) error {
 	}
 	return ErrNotFound
 }
+
+// SetImage atomically updates a dish's stored image metadata and returns any prior storage key.
+func (s *MemoryStore) SetImage(id, key, contentType, url string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.dishes {
+		if s.dishes[i].ID == id {
+			prev := s.dishes[i].ImageKey
+			s.dishes[i].ImageKey = key
+			s.dishes[i].ImageType = contentType
+			s.dishes[i].ImageURL = url
+			return prev, nil
+		}
+	}
+	return "", ErrNotFound
+}
