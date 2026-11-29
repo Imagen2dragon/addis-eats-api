@@ -192,7 +192,7 @@ func TestProtectedOrderRoutesRequireValidJWT(t *testing.T) {
 		t.Fatalf("PATCH without auth got %d, want 401", unauthPatch.Code)
 	}
 
-	authPatch := doJSON(h, http.MethodPatch, "/v1/orders/"+created.Data.ID, loginResp.Data.AccessToken, map[string]string{"status": "accepted"})
+	authPatch := doJSON(h, http.MethodPatch, "/v1/orders/"+created.Data.ID, loginResp.Data.AccessToken, map[string]string{"status": "cancelled"})
 	if authPatch.Code != http.StatusOK {
 		t.Fatalf("PATCH with auth got %d: %s", authPatch.Code, authPatch.Body.String())
 	}

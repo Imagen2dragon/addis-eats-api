@@ -25,7 +25,7 @@ type MemoryStore struct {
 	byPhone map[string]User
 }
 
-// NewMemoryStore seeds three accounts: Almaz (customer), Dawit (courier), and Kategna (restaurant).
+// NewMemoryStore seeds test accounts across customer, courier, and restaurant roles.
 func NewMemoryStore() *MemoryStore {
 	seeded := []User{
 		{
@@ -35,16 +35,34 @@ func NewMemoryStore() *MemoryStore {
 			PasswordHash: mustHash("almaz-pass-123"),
 		},
 		{
+			ID:           "u-cust2",
+			Phone:        "0944556677",
+			Role:         RoleCustomer,
+			PasswordHash: mustHash("abebe-pass-123"),
+		},
+		{
 			ID:           "u-cour1",
 			Phone:        "0922334455",
 			Role:         RoleCourier,
 			PasswordHash: mustHash("dawit-pass-123"),
 		},
 		{
+			ID:           "u-cour2",
+			Phone:        "0966778899",
+			Role:         RoleCourier,
+			PasswordHash: mustHash("samuel-pass-123"),
+		},
+		{
 			ID:           "u-rest1",
 			Phone:        "0933445566",
 			Role:         RoleRestaurant,
 			PasswordHash: mustHash("kategna-pass-123"),
+		},
+		{
+			ID:           "u-rest2",
+			Phone:        "0955667788",
+			Role:         RoleRestaurant,
+			PasswordHash: mustHash("yod-pass-123"),
 		},
 	}
 

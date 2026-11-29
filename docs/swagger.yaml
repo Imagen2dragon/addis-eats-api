@@ -61,6 +61,33 @@ definitions:
       data:
         $ref: '#/definitions/main.HealthPayload'
     type: object
+  main.OrderListMeta:
+    properties:
+      filters:
+        additionalProperties: {}
+        type: object
+      limit:
+        example: 20
+        type: integer
+      page:
+        example: 1
+        type: integer
+      pages:
+        example: 1
+        type: integer
+      total:
+        example: 1
+        type: integer
+    type: object
+  main.OrderListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/order.Order'
+        type: array
+      meta:
+        $ref: '#/definitions/main.OrderListMeta'
+    type: object
   main.OrderResponse:
     properties:
       data:
@@ -96,6 +123,21 @@ definitions:
         - $ref: '#/definitions/user.Role'
         example: customer
     type: object
+  main.createDishRequest:
+    properties:
+      is_fasting:
+        example: false
+        type: boolean
+      name:
+        example: Chechebsa
+        type: string
+      note:
+        example: Fried shredded flatbread with berbere and butter
+        type: string
+      price_santim:
+        example: 11500
+        type: integer
+    type: object
   main.createOrderRequest:
     properties:
       area:
@@ -121,8 +163,26 @@ definitions:
         example: "0911223344"
         type: string
     type: object
+  main.patchDishRequest:
+    properties:
+      is_fasting:
+        example: false
+        type: boolean
+      name:
+        example: Special Chechebsa
+        type: string
+      note:
+        example: Served with honey
+        type: string
+      price_santim:
+        example: 13500
+        type: integer
+    type: object
   main.patchOrderRequest:
     properties:
+      courier_id:
+        example: u-cour1
+        type: string
       status:
         example: accepted
         type: string
@@ -145,10 +205,14 @@ definitions:
         type: string
       price_santim:
         type: integer
+      restaurant_id:
+        type: string
     type: object
   order.Order:
     properties:
       area:
+        type: string
+      courier_id:
         type: string
       delivery_fee_santim:
         type: integer
@@ -314,6 +378,49 @@ paths:
       summary: List dishes
       tags:
       - dishes
+    post:
+      consumes:
+      - application/json
+      description: Adds a new menu dish owned by the authenticated restaurant.
+      parameters:
+      - description: Dish payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/main.createDishRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a dish
+      tags:
+      - dishes
   /v1/dishes/{id}:
     get:
       description: Fetches a single dish by ID.
@@ -341,6 +448,58 @@ paths:
       summary: Get a dish
       tags:
       - dishes
+    patch:
+      consumes:
+      - application/json
+      description: Updates a dish owned by the authenticated restaurant.
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Fields to update
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/main.patchDishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a dish
+      tags:
+      - dishes
   /v1/health:
     get:
       description: Returns liveness status for the API.
@@ -355,11 +514,61 @@ paths:
       tags:
       - system
   /v1/orders:
+    get:
+      description: Returns paginated orders scoped strictly to the authenticated caller's
+        ownership or role relationship.
+      parameters:
+      - description: Filter by order status
+        in: query
+        name: status
+        type: string
+      - description: Filter by delivery area
+        in: query
+        name: area
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size (max 100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List orders
+      tags:
+      - orders
     post:
       consumes:
       - application/json
-      description: Creates a new order for the authenticated user and computes subtotal,
-        service fee, and delivery fee in santim.
+      description: Creates a new order for the authenticated customer and computes
+        subtotal, service fee, and delivery fee in santim.
       parameters:
       - description: Order payload
         in: body
@@ -382,6 +591,10 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
           schema:
@@ -397,7 +610,8 @@ paths:
       - orders
   /v1/orders/{id}:
     get:
-      description: Returns a single order by ID.
+      description: Returns a single order by ID if owned by or assigned to the authenticated
+        user.
       parameters:
       - description: Order ID
         in: path
@@ -411,6 +625,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/main.OrderResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -419,20 +637,23 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Get an order
       tags:
       - orders
     patch:
       consumes:
       - application/json
-      description: Transitions an order status along its allowed lifecycle.
+      description: Transitions an order status according to the caller's role and
+        ownership of the order.
       parameters:
       - description: Order ID
         in: path
         name: id
         required: true
         type: string
-      - description: Target status
+      - description: Target status and optional courier assignment
         in: body
         name: body
         required: true
@@ -451,6 +672,10 @@ paths:
             $ref: '#/definitions/main.ErrorResponse'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "404":

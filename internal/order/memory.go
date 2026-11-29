@@ -1,8 +1,11 @@
 package order
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,6 +33,12 @@ func newID() string {
 	return "o-" + hex.EncodeToString(b[:])
 }
 
+func cloneOrder(o *Order) Order {
+	cp := *o
+	cp.Items = append([]menu.Dish(nil), o.Items...)
+	return cp
+}
+
 // Create assigns an unguessable ID and timestamp, then saves the order.
 func (s *MemoryStore) Create(o *Order) error {
 	s.mu.Lock()
@@ -37,8 +46,7 @@ func (s *MemoryStore) Create(o *Order) error {
 
 	o.ID = newID()
 	o.PlacedAt = time.Now()
-	stored := *o
-	stored.Items = append([]menu.Dish(nil), o.Items...)
+	stored := cloneOrder(o)
 	s.orders[o.ID] = &stored
 	return nil
 }
@@ -52,9 +60,51 @@ func (s *MemoryStore) ByID(id string) (Order, error) {
 	if !ok {
 		return Order{}, ErrNotFound
 	}
-	cp := *o
-	cp.Items = append([]menu.Dish(nil), o.Items...)
-	return cp, nil
+	return cloneOrder(o), nil
+}
+
+// Page returns a scoped and paginated slice of orders matching f, newest first.
+func (s *MemoryStore) Page(f Filter, page, limit int) ([]Order, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	matches := make([]Order, 0, len(s.orders))
+	for _, o := range s.orders {
+		if f.UserID != "" && o.UserID != f.UserID {
+			continue
+		}
+		if f.CourierID != "" && o.CourierID != f.CourierID {
+			continue
+		}
+		if f.RestaurantID != "" && !o.HasRestaurant(f.RestaurantID) {
+			continue
+		}
+		if f.Status != nil && o.Status != *f.Status {
+			continue
+		}
+		if f.Area != "" && !strings.EqualFold(o.Area, f.Area) {
+			continue
+		}
+		matches = append(matches, cloneOrder(o))
+	}
+
+	slices.SortFunc(matches, func(a, b Order) int {
+		if c := b.PlacedAt.Compare(a.PlacedAt); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.ID, a.ID)
+	})
+
+	total := len(matches)
+	offset := (page - 1) * limit
+	if offset >= total {
+		return []Order{}, total, nil
+	}
+	end := min(offset+limit, total)
+
+	out := make([]Order, end-offset)
+	copy(out, matches[offset:end])
+	return out, total, nil
 }
 
 // Update persists changes to an existing order, or returns ErrNotFound.
@@ -65,8 +115,7 @@ func (s *MemoryStore) Update(o *Order) error {
 	if _, ok := s.orders[o.ID]; !ok {
 		return ErrNotFound
 	}
-	stored := *o
-	stored.Items = append([]menu.Dish(nil), o.Items...)
+	stored := cloneOrder(o)
 	s.orders[o.ID] = &stored
 	return nil
 }

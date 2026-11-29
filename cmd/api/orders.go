@@ -42,7 +42,8 @@ func (in createOrderRequest) Validate(v *validator.Validator) {
 }
 
 type patchOrderRequest struct {
-	Status *string `json:"status" example:"accepted"`
+	Status    *string `json:"status" example:"accepted"`
+	CourierID *string `json:"courier_id,omitempty" example:"u-cour1"`
 }
 
 func (in patchOrderRequest) Validate(v *validator.Validator) {
@@ -51,7 +52,7 @@ func (in patchOrderRequest) Validate(v *validator.Validator) {
 
 // createOrder godoc
 // @Summary      Place an order
-// @Description  Creates a new order for the authenticated user and computes subtotal, service fee, and delivery fee in santim.
+// @Description  Creates a new order for the authenticated customer and computes subtotal, service fee, and delivery fee in santim.
 // @Tags         orders
 // @Security     BearerAuth
 // @Accept       json
@@ -60,6 +61,7 @@ func (in patchOrderRequest) Validate(v *validator.Validator) {
 // @Success      201   {object}  OrderResponse
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
+// @Failure      403   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/orders [post]
@@ -127,26 +129,125 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
 
+// listOrders godoc
+// @Summary      List orders
+// @Description  Returns paginated orders scoped strictly to the authenticated caller's ownership or role relationship.
+// @Tags         orders
+// @Security     BearerAuth
+// @Produce      json
+// @Param        status  query     string  false  "Filter by order status"
+// @Param        area    query     string  false  "Filter by delivery area"
+// @Param        page    query     int     false  "Page number"         default(1)
+// @Param        limit   query     int     false  "Page size (max 100)" default(20)
+// @Success      200     {object}  OrderListResponse
+// @Failure      400     {object}  ErrorResponse
+// @Failure      401     {object}  ErrorResponse
+// @Failure      403     {object}  ErrorResponse
+// @Failure      500     {object}  ErrorResponse
+// @Router       /v1/orders [get]
+func (app *application) listOrders(w http.ResponseWriter, r *http.Request) {
+	claims, ok := claimsFrom(r)
+	if !ok {
+		app.invalidToken(w)
+		return
+	}
+
+	qs := r.URL.Query()
+	var filter order.Filter
+
+	switch claims.Role {
+	case user.RoleCustomer:
+		filter.UserID = claims.Sub
+	case user.RoleCourier:
+		filter.CourierID = claims.Sub
+	case user.RoleRestaurant:
+		filter.RestaurantID = claims.Sub
+	default:
+		app.forbidden(w, "you do not have permission to list orders")
+		return
+	}
+
+	filtersMeta := map[string]any{}
+	if rawStatus := readString(qs, "status", ""); rawStatus != "" {
+		var s order.Status
+		if err := json.Unmarshal([]byte(`"`+rawStatus+`"`), &s); err != nil {
+			app.badRequest(w, "invalid order status")
+			return
+		}
+		filter.Status = &s
+		filtersMeta["status"] = rawStatus
+	}
+
+	if area := strings.TrimSpace(readString(qs, "area", "")); area != "" {
+		filter.Area = area
+		filtersMeta["area"] = area
+	}
+
+	page, err := readInt(qs, "page", 1)
+	if err != nil || page < 1 {
+		app.badRequest(w, "page must be a positive number")
+		return
+	}
+
+	limit, err := readInt(qs, "limit", 20)
+	if err != nil || limit < 1 {
+		app.badRequest(w, "limit must be a positive number")
+		return
+	}
+	limit = min(limit, 100)
+
+	orders, total, err := app.orders.Page(filter, page, limit)
+	if err != nil {
+		app.handleError(w, r, err)
+		return
+	}
+
+	pages := (total + limit - 1) / limit
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{
+		"data": orders,
+		"meta": OrderListMeta{
+			Page:    page,
+			Limit:   limit,
+			Total:   total,
+			Pages:   pages,
+			Filters: filtersMeta,
+		},
+	})
+}
+
 // showOrder godoc
 // @Summary      Get an order
-// @Description  Returns a single order by ID.
+// @Description  Returns a single order by ID if owned by or assigned to the authenticated user.
 // @Tags         orders
+// @Security     BearerAuth
 // @Produce      json
 // @Param        id   path      string  true  "Order ID"
 // @Success      200  {object}  OrderResponse
+// @Failure      401  {object}  ErrorResponse
 // @Failure      404  {object}  ErrorResponse
 // @Failure      500  {object}  ErrorResponse
 // @Router       /v1/orders/{id} [get]
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
+	claims, ok := claimsFrom(r)
+	if !ok {
+		app.invalidToken(w)
+		return
+	}
+
 	id, err := readID(r)
 	if err != nil {
-		app.notFound(w, "order not found")
+		app.notFound(w, "resource not found")
 		return
 	}
 
 	o, err := app.orders.ByID(id)
 	if err != nil {
 		app.handleError(w, r, err)
+		return
+	}
+	if !canViewOrder(claims, o) {
+		app.notFound(w, "resource not found")
 		return
 	}
 
@@ -156,25 +257,42 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 
 // updateOrder godoc
 // @Summary      Update order status
-// @Description  Transitions an order status along its allowed lifecycle.
+// @Description  Transitions an order status according to the caller's role and ownership of the order.
 // @Tags         orders
 // @Security     BearerAuth
 // @Accept       json
 // @Produce      json
 // @Param        id    path      string             true  "Order ID"
-// @Param        body  body      patchOrderRequest  true  "Target status"
+// @Param        body  body      patchOrderRequest  true  "Target status and optional courier assignment"
 // @Success      200   {object}  OrderResponse
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
+// @Failure      403   {object}  ErrorResponse
 // @Failure      404   {object}  ErrorResponse
 // @Failure      409   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/orders/{id} [patch]
 func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
+	claims, ok := claimsFrom(r)
+	if !ok {
+		app.invalidToken(w)
+		return
+	}
+
 	id, err := readID(r)
 	if err != nil {
-		app.notFound(w, "order not found")
+		app.notFound(w, "resource not found")
+		return
+	}
+
+	o, err := app.orders.ByID(id)
+	if err != nil {
+		app.handleError(w, r, err)
+		return
+	}
+	if !canViewOrder(claims, o) {
+		app.notFound(w, "resource not found")
 		return
 	}
 
@@ -197,10 +315,27 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	o, err := app.orders.ByID(id)
-	if err != nil {
-		app.handleError(w, r, err)
+	if !canModifyOrder(claims, o, next) {
+		app.forbidden(w, "you do not have permission to perform this transition")
 		return
+	}
+
+	if claims.Role == user.RoleCustomer && !canCancelOrder(claims, o) {
+		app.conflict(w, "orders can only be cancelled while placed")
+		return
+	}
+
+	if in.CourierID != nil {
+		if claims.Role != user.RoleRestaurant {
+			app.forbidden(w, "only the restaurant may assign a courier")
+			return
+		}
+		courier, err := app.users.ByID(strings.TrimSpace(*in.CourierID))
+		if err != nil || courier.Role != user.RoleCourier {
+			app.failedValidation(w, map[string]string{"courier_id": "must be an active courier user"})
+			return
+		}
+		o.CourierID = courier.ID
 	}
 
 	if err := o.TransitionTo(next); err != nil {

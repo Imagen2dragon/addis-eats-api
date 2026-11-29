@@ -34,6 +34,10 @@ func (app *application) invalidToken(w http.ResponseWriter) {
 	app.unauthorized(w, "invalid or missing authentication token")
 }
 
+func (app *application) forbidden(w http.ResponseWriter, msg string) {
+	writeError(w, http.StatusForbidden, msg)
+}
+
 func (app *application) notFound(w http.ResponseWriter, msg string) {
 	writeError(w, http.StatusNotFound, msg)
 }

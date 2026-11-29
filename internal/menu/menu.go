@@ -23,11 +23,12 @@ type Query struct {
 
 // Dish represents a menu item on Addis Eats.
 type Dish struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	PriceSantim int    `json:"price_santim"`
-	IsFasting   bool   `json:"is_fasting"`
-	Note        string `json:"note,omitempty"`
+	ID           string `json:"id"`
+	RestaurantID string `json:"restaurant_id"`
+	Name         string `json:"name"`
+	PriceSantim  int    `json:"price_santim"`
+	IsFasting    bool   `json:"is_fasting"`
+	Note         string `json:"note,omitempty"`
 }
 
 // DishReader defines the read contract for the menu store.
@@ -36,4 +37,11 @@ type DishReader interface {
 	Filter(q Query) ([]Dish, error)
 	Page(q Query, page, limit int) ([]Dish, int, error)
 	ByID(id string) (Dish, error)
+}
+
+// DishStore defines read and write operations for the menu store.
+type DishStore interface {
+	DishReader
+	Create(d *Dish) error
+	Update(d *Dish) error
 }

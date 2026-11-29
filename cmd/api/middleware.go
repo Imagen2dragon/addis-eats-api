@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
+	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 )
 
 type contextKey string
@@ -198,9 +199,27 @@ func (app *application) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		reqLogger := loggerFrom(r).With("user_id", claims.Sub)
+		reqLogger := loggerFrom(r).With("user_id", claims.Sub, "role", string(claims.Role))
 		ctx := context.WithValue(r.Context(), claimsKey, claims)
 		ctx = context.WithValue(ctx, loggerKey, reqLogger)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// requireRole fails closed (403) unless the authenticated user carries one of roles.
+func (app *application) requireRole(roles ...user.Role) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := claimsFrom(r)
+			if !ok {
+				app.invalidToken(w)
+				return
+			}
+			if !slices.Contains(roles, claims.Role) {
+				app.forbidden(w, "you do not have permission to perform this action")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

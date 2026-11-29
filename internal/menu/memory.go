@@ -2,6 +2,7 @@ package menu
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"sync"
 )
@@ -9,21 +10,23 @@ import (
 // MemoryStore holds the in-memory Addis Eats menu.
 type MemoryStore struct {
 	mu     sync.RWMutex
+	nextID int
 	dishes []Dish
 }
 
 // NewMemoryStore initializes the store with eight seeded Ethiopian dishes.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
+		nextID: 9,
 		dishes: []Dish{
-			{ID: "d1", Name: "Doro Wat", PriceSantim: 18500, IsFasting: false, Note: "Slow-simmered spicy chicken stew"},
-			{ID: "d2", Name: "Shiro", PriceSantim: 12000, IsFasting: true, Note: "Classic roasted chickpea stew"},
-			{ID: "d3", Name: "Tibs", PriceSantim: 24000, IsFasting: false, Note: "Sauteed beef with rosemary and peppers"},
-			{ID: "d4", Name: "Injera basket", PriceSantim: 4500, IsFasting: true},
-			{ID: "d5", Name: "Misir Wat", PriceSantim: 13500, IsFasting: true, Note: "Spiced red lentil stew"},
-			{ID: "d6", Name: "Kitfo", PriceSantim: 28000, IsFasting: false},
-			{ID: "d7", Name: "Beyaynetu", PriceSantim: 16000, IsFasting: true, Note: "Mixed vegetarian fasting platter"},
-			{ID: "d8", Name: "Firfir", PriceSantim: 14000, IsFasting: false},
+			{ID: "d1", RestaurantID: "u-rest1", Name: "Doro Wat", PriceSantim: 18500, IsFasting: false, Note: "Slow-simmered spicy chicken stew"},
+			{ID: "d2", RestaurantID: "u-rest1", Name: "Shiro", PriceSantim: 12000, IsFasting: true, Note: "Classic roasted chickpea stew"},
+			{ID: "d3", RestaurantID: "u-rest1", Name: "Tibs", PriceSantim: 24000, IsFasting: false, Note: "Sauteed beef with rosemary and peppers"},
+			{ID: "d4", RestaurantID: "u-rest1", Name: "Injera basket", PriceSantim: 4500, IsFasting: true},
+			{ID: "d5", RestaurantID: "u-rest1", Name: "Misir Wat", PriceSantim: 13500, IsFasting: true, Note: "Spiced red lentil stew"},
+			{ID: "d6", RestaurantID: "u-rest1", Name: "Kitfo", PriceSantim: 28000, IsFasting: false},
+			{ID: "d7", RestaurantID: "u-rest1", Name: "Beyaynetu", PriceSantim: 16000, IsFasting: true, Note: "Mixed vegetarian fasting platter"},
+			{ID: "d8", RestaurantID: "u-rest1", Name: "Firfir", PriceSantim: 14000, IsFasting: false},
 		},
 	}
 }
@@ -102,4 +105,29 @@ func (s *MemoryStore) ByID(id string) (Dish, error) {
 		}
 	}
 	return Dish{}, ErrNotFound
+}
+
+// Create assigns a dish ID and appends a copy of d to the store.
+func (s *MemoryStore) Create(d *Dish) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	d.ID = fmt.Sprintf("d%d", s.nextID)
+	s.nextID++
+	s.dishes = append(s.dishes, *d)
+	return nil
+}
+
+// Update replaces the stored dish matching d.ID, or returns ErrNotFound.
+func (s *MemoryStore) Update(d *Dish) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.dishes {
+		if s.dishes[i].ID == d.ID {
+			s.dishes[i] = *d
+			return nil
+		}
+	}
+	return ErrNotFound
 }

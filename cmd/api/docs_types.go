@@ -62,6 +62,21 @@ type OrderResponse struct {
 	Data order.Order `json:"data"`
 }
 
+// OrderListMeta holds pagination and filter metadata for order listings.
+type OrderListMeta struct {
+	Page    int            `json:"page" example:"1"`
+	Limit   int            `json:"limit" example:"20"`
+	Total   int            `json:"total" example:"1"`
+	Pages   int            `json:"pages" example:"1"`
+	Filters map[string]any `json:"filters"`
+}
+
+// OrderListResponse wraps a paginated list of orders.
+type OrderListResponse struct {
+	Data []order.Order `json:"data"`
+	Meta OrderListMeta `json:"meta"`
+}
+
 // ErrorDetail describes a structured error response.
 type ErrorDetail struct {
 	Message string            `json:"message" example:"the request was not valid"`

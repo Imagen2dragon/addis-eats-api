@@ -20,10 +20,20 @@ var (
 	ErrIllegalTransition = errors.New("illegal status transition")
 )
 
+// Filter scopes order listings at the store layer so callers never receive another actor's orders.
+type Filter struct {
+	UserID       string
+	CourierID    string
+	RestaurantID string
+	Status       *Status
+	Area         string
+}
+
 // Store defines the persistence contract for orders.
 type Store interface {
 	Create(o *Order) error
 	ByID(id string) (Order, error)
+	Page(f Filter, page, limit int) ([]Order, int, error)
 	Update(o *Order) error
 }
 
@@ -31,6 +41,7 @@ type Store interface {
 type Order struct {
 	ID                string      `json:"id"`
 	UserID            string      `json:"user_id"`
+	CourierID         string      `json:"courier_id,omitempty"`
 	Area              string      `json:"area"`
 	Phone             user.Phone  `json:"-" swaggertype:"string"`
 	Items             []menu.Dish `json:"items"`
@@ -40,6 +51,19 @@ type Order struct {
 	DeliveryFeeSantim int         `json:"delivery_fee_santim"`
 	TotalSantimValue  int         `json:"total_santim"`
 	PlacedAt          time.Time   `json:"placed_at"`
+}
+
+// HasRestaurant reports whether any item in the order belongs to restaurantID.
+func (o Order) HasRestaurant(restaurantID string) bool {
+	if restaurantID == "" {
+		return false
+	}
+	for _, d := range o.Items {
+		if d.RestaurantID == restaurantID {
+			return true
+		}
+	}
+	return false
 }
 
 // New constructs a domain-valid Order in the Placed state for userID.
