@@ -26,9 +26,10 @@ func newTestApp(t *testing.T) *application {
 	}
 	return &application{
 		config: config{
-			env:       "test",
-			origins:   []string{"http://localhost:3000"},
-			jwtSecret: testJWTSecret,
+			env:              "test",
+			origins:          []string{"http://localhost:3000"},
+			jwtSecret:        testJWTSecret,
+			rateLimitEnabled: false,
 		},
 		logger: newDiscardLogger(),
 		dishes: menu.NewMemoryStore(),

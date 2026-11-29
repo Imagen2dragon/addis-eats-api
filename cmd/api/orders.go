@@ -41,13 +41,19 @@ func (in createOrderRequest) Validate(v *validator.Validator) {
 	v.Check(validator.Unique(in.DishIDs), "dish_ids", "must not contain duplicates")
 }
 
-type patchOrderRequest struct {
-	Status    *string `json:"status" example:"accepted"`
-	CourierID *string `json:"courier_id,omitempty" example:"u-cour1"`
+// Role-specific PATCH DTOs prevent mass assignment (OWASP API3:2023):
+// customers and couriers cannot bind courier_id, and no actor can bind user_id or total_santim.
+type customerPatchOrderRequest struct {
+	Status *string `json:"status" example:"cancelled"`
 }
 
-func (in patchOrderRequest) Validate(v *validator.Validator) {
-	v.Check(in.Status != nil && *in.Status != "", "status", "must be provided")
+type courierPatchOrderRequest struct {
+	Status *string `json:"status" example:"delivered"`
+}
+
+type restaurantPatchOrderRequest struct {
+	Status    *string `json:"status" example:"accepted"`
+	CourierID *string `json:"courier_id,omitempty" example:"u-cour1"`
 }
 
 // createOrder godoc
@@ -62,7 +68,9 @@ func (in patchOrderRequest) Validate(v *validator.Validator) {
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
 // @Failure      403   {object}  ErrorResponse
+// @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
+// @Failure      429   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
@@ -73,8 +81,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var in createOrderRequest
-	if err := decodeJSON(w, r, &in); err != nil {
-		app.badRequest(w, "malformed JSON body")
+	if !app.readJSON(w, r, &in) {
 		return
 	}
 
@@ -143,6 +150,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 // @Failure      400     {object}  ErrorResponse
 // @Failure      401     {object}  ErrorResponse
 // @Failure      403     {object}  ErrorResponse
+// @Failure      429     {object}  ErrorResponse
 // @Failure      500     {object}  ErrorResponse
 // @Router       /v1/orders [get]
 func (app *application) listOrders(w http.ResponseWriter, r *http.Request) {
@@ -226,6 +234,7 @@ func (app *application) listOrders(w http.ResponseWriter, r *http.Request) {
 // @Success      200  {object}  OrderResponse
 // @Failure      401  {object}  ErrorResponse
 // @Failure      404  {object}  ErrorResponse
+// @Failure      429  {object}  ErrorResponse
 // @Failure      500  {object}  ErrorResponse
 // @Router       /v1/orders/{id} [get]
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
@@ -255,22 +264,50 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
+func (app *application) decodeOrderPatch(w http.ResponseWriter, r *http.Request, role user.Role) (status *string, courierID *string, ok bool) {
+	switch role {
+	case user.RoleCustomer:
+		var in customerPatchOrderRequest
+		if !app.readJSON(w, r, &in) {
+			return nil, nil, false
+		}
+		return in.Status, nil, true
+	case user.RoleCourier:
+		var in courierPatchOrderRequest
+		if !app.readJSON(w, r, &in) {
+			return nil, nil, false
+		}
+		return in.Status, nil, true
+	case user.RoleRestaurant:
+		var in restaurantPatchOrderRequest
+		if !app.readJSON(w, r, &in) {
+			return nil, nil, false
+		}
+		return in.Status, in.CourierID, true
+	default:
+		app.forbidden(w, "you do not have permission to modify orders")
+		return nil, nil, false
+	}
+}
+
 // updateOrder godoc
 // @Summary      Update order status
-// @Description  Transitions an order status according to the caller's role and ownership of the order.
+// @Description  Transitions an order status using role-restricted input binding to prevent mass assignment.
 // @Tags         orders
 // @Security     BearerAuth
 // @Accept       json
 // @Produce      json
-// @Param        id    path      string             true  "Order ID"
-// @Param        body  body      patchOrderRequest  true  "Target status and optional courier assignment"
+// @Param        id    path      string                       true  "Order ID"
+// @Param        body  body      restaurantPatchOrderRequest  true  "Target status and optional courier assignment (restaurants only)"
 // @Success      200   {object}  OrderResponse
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
 // @Failure      403   {object}  ErrorResponse
 // @Failure      404   {object}  ErrorResponse
 // @Failure      409   {object}  ErrorResponse
+// @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
+// @Failure      429   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/orders/{id} [patch]
 func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
@@ -296,21 +333,20 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var in patchOrderRequest
-	if err := decodeJSON(w, r, &in); err != nil {
-		app.badRequest(w, "malformed JSON body")
+	rawStatus, rawCourierID, ok := app.decodeOrderPatch(w, r, claims.Role)
+	if !ok {
 		return
 	}
 
 	v := validator.New()
-	in.Validate(v)
+	v.Check(rawStatus != nil && *rawStatus != "", "status", "must be provided")
 	if !v.Valid() {
 		app.failedValidation(w, v.Errors)
 		return
 	}
 
 	var next order.Status
-	if err := json.Unmarshal([]byte(`"`+*in.Status+`"`), &next); err != nil {
+	if err := json.Unmarshal([]byte(`"`+*rawStatus+`"`), &next); err != nil {
 		app.badRequest(w, "invalid order status")
 		return
 	}
@@ -325,12 +361,8 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if in.CourierID != nil {
-		if claims.Role != user.RoleRestaurant {
-			app.forbidden(w, "only the restaurant may assign a courier")
-			return
-		}
-		courier, err := app.users.ByID(strings.TrimSpace(*in.CourierID))
+	if rawCourierID != nil {
+		courier, err := app.users.ByID(strings.TrimSpace(*rawCourierID))
 		if err != nil || courier.Role != user.RoleCourier {
 			app.failedValidation(w, map[string]string{"courier_id": "must be an active courier user"})
 			return

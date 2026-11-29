@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
@@ -20,6 +21,10 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func (app *application) badRequest(w http.ResponseWriter, msg string) {
 	writeError(w, http.StatusBadRequest, msg)
+}
+
+func (app *application) payloadTooLarge(w http.ResponseWriter) {
+	writeError(w, http.StatusRequestEntityTooLarge, "request body exceeds maximum allowed size")
 }
 
 func (app *application) unauthorized(w http.ResponseWriter, msg string) {
@@ -44,6 +49,19 @@ func (app *application) notFound(w http.ResponseWriter, msg string) {
 
 func (app *application) conflict(w http.ResponseWriter, msg string) {
 	writeError(w, http.StatusConflict, msg)
+}
+
+func (app *application) rateLimitExceeded(w http.ResponseWriter, r *http.Request, key string, limit, retryAfter int) {
+	loggerFrom(r).Warn("rate limit exceeded",
+		"client_key", key,
+		"method", r.Method,
+		"path", r.URL.Path,
+		"retry_after", retryAfter,
+	)
+	w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limit))
+	w.Header().Set("X-RateLimit-Remaining", "0")
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+	writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
 }
 
 func (app *application) failedValidation(w http.ResponseWriter, fields map[string]string) {

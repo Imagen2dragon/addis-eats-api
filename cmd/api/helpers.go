@@ -49,11 +49,22 @@ func writeCacheableJSON(w http.ResponseWriter, r *http.Request, data envelope, c
 	_, _ = w.Write(b)
 }
 
-func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+// readJSON decodes a single JSON object bounded to 1 MiB and rejects unknown fields.
+// On error it writes 413 (body too large) or 400 (malformed JSON) and returns false.
+func (app *application) readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	return dec.Decode(dst)
+	if err := dec.Decode(dst); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			app.payloadTooLarge(w)
+			return false
+		}
+		app.badRequest(w, "malformed JSON body")
+		return false
+	}
+	return true
 }
 
 func isAlnum(c rune) bool {

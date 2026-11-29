@@ -178,19 +178,19 @@ definitions:
         example: 13500
         type: integer
     type: object
-  main.patchOrderRequest:
+  main.refreshRequest:
+    properties:
+      refresh_token:
+        example: rt_...
+        type: string
+    type: object
+  main.restaurantPatchOrderRequest:
     properties:
       courier_id:
         example: u-cour1
         type: string
       status:
         example: accepted
-        type: string
-    type: object
-  main.refreshRequest:
-    properties:
-      refresh_token:
-        example: rt_...
         type: string
     type: object
   menu.Dish:
@@ -263,8 +263,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Verifies credentials and issues a short-lived JWT access token
-        plus a rotating refresh token.
+      description: Verifies credentials (rate-limited to 5 attempts/minute) and issues
+        JWT + rotating refresh token.
       parameters:
       - description: Credentials
         in: body
@@ -287,8 +287,16 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":
@@ -326,8 +334,16 @@ paths:
           description: Unauthorized
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":
@@ -371,6 +387,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -408,8 +428,16 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":
@@ -439,6 +467,10 @@ paths:
             $ref: '#/definitions/main.DishResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":
@@ -487,8 +519,16 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":
@@ -555,6 +595,10 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -595,8 +639,16 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":
@@ -633,6 +685,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -645,20 +701,20 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Transitions an order status according to the caller's role and
-        ownership of the order.
+      description: Transitions an order status using role-restricted input binding
+        to prevent mass assignment.
       parameters:
       - description: Order ID
         in: path
         name: id
         required: true
         type: string
-      - description: Target status and optional courier assignment
+      - description: Target status and optional courier assignment (restaurants only)
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/main.patchOrderRequest'
+          $ref: '#/definitions/main.restaurantPatchOrderRequest'
       produces:
       - application/json
       responses:
@@ -686,8 +742,16 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "429":
+          description: Too Many Requests
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "500":

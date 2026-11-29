@@ -14,11 +14,14 @@ import (
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 
+	public := func(h http.HandlerFunc) http.Handler {
+		return app.rateLimit(h)
+	}
 	authed := func(h http.HandlerFunc) http.Handler {
-		return app.requireAuth(h)
+		return app.requireAuth(app.rateLimit(h))
 	}
 	role := func(h http.HandlerFunc, roles ...user.Role) http.Handler {
-		return app.requireAuth(app.requireRole(roles...)(h))
+		return app.requireAuth(app.rateLimit(app.requireRole(roles...)(h)))
 	}
 
 	// system
@@ -26,12 +29,12 @@ func (app *application) routes() http.Handler {
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	// auth
-	mux.HandleFunc("POST /v1/auth/login", app.login)
-	mux.HandleFunc("POST /v1/auth/refresh", app.refresh)
+	mux.Handle("POST /v1/auth/login", app.rateLimitLogin(http.HandlerFunc(app.login)))
+	mux.Handle("POST /v1/auth/refresh", public(app.refresh))
 
 	// dishes
-	mux.HandleFunc("GET /v1/dishes", app.listDishes)
-	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
+	mux.Handle("GET /v1/dishes", public(app.listDishes))
+	mux.Handle("GET /v1/dishes/{id}", public(app.showDish))
 	mux.Handle("POST /v1/dishes", role(app.createDish, user.RoleRestaurant))
 	mux.Handle("PATCH /v1/dishes/{id}", role(app.updateDish, user.RoleRestaurant))
 

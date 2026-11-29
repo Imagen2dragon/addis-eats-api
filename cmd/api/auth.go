@@ -65,7 +65,7 @@ func (app *application) issueTokenPair(w http.ResponseWriter, r *http.Request, u
 
 // login godoc
 // @Summary      Log in with phone and password
-// @Description  Verifies credentials and issues a short-lived JWT access token plus a rotating refresh token.
+// @Description  Verifies credentials (rate-limited to 5 attempts/minute) and issues JWT + rotating refresh token.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
@@ -73,13 +73,14 @@ func (app *application) issueTokenPair(w http.ResponseWriter, r *http.Request, u
 // @Success      200   {object}  TokenResponse
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
+// @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
+// @Failure      429   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/auth/login [post]
 func (app *application) login(w http.ResponseWriter, r *http.Request) {
 	var in loginRequest
-	if err := decodeJSON(w, r, &in); err != nil {
-		app.badRequest(w, "malformed JSON body")
+	if !app.readJSON(w, r, &in) {
 		return
 	}
 
@@ -94,7 +95,6 @@ func (app *application) login(w http.ResponseWriter, r *http.Request) {
 	u, err := app.users.ByPhone(in.Phone)
 	if err != nil {
 		if errors.Is(err, user.ErrNotFound) {
-			// Spend the same bcrypt work factor so unknown phones are timing-indistinguishable.
 			_ = bcrypt.CompareHashAndPassword(user.DummyHash, []byte(in.Password))
 			app.invalidCredentials(w)
 			return
@@ -121,13 +121,14 @@ func (app *application) login(w http.ResponseWriter, r *http.Request) {
 // @Success      200   {object}  TokenResponse
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
+// @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
+// @Failure      429   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/auth/refresh [post]
 func (app *application) refresh(w http.ResponseWriter, r *http.Request) {
 	var in refreshRequest
-	if err := decodeJSON(w, r, &in); err != nil {
-		app.badRequest(w, "malformed JSON body")
+	if !app.readJSON(w, r, &in) {
 		return
 	}
 

@@ -101,6 +101,7 @@ func (app *application) health(w http.ResponseWriter, r *http.Request) {
 // @Param        limit    query     int     false  "Page size (max 100)"              default(20)
 // @Success      200      {object}  DishListResponse
 // @Failure      400      {object}  ErrorResponse
+// @Failure      429      {object}  ErrorResponse
 // @Failure      500      {object}  ErrorResponse
 // @Router       /v1/dishes [get]
 func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +172,7 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 // @Param        id   path      string  true  "Dish ID"
 // @Success      200  {object}  DishResponse
 // @Failure      404  {object}  ErrorResponse
+// @Failure      429  {object}  ErrorResponse
 // @Failure      500  {object}  ErrorResponse
 // @Router       /v1/dishes/{id} [get]
 func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +203,9 @@ func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 // @Failure      400   {object}  ErrorResponse
 // @Failure      401   {object}  ErrorResponse
 // @Failure      403   {object}  ErrorResponse
+// @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
+// @Failure      429   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/dishes [post]
 func (app *application) createDish(w http.ResponseWriter, r *http.Request) {
@@ -212,8 +216,7 @@ func (app *application) createDish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var in createDishRequest
-	if err := decodeJSON(w, r, &in); err != nil {
-		app.badRequest(w, "malformed JSON body")
+	if !app.readJSON(w, r, &in) {
 		return
 	}
 
@@ -255,7 +258,9 @@ func (app *application) createDish(w http.ResponseWriter, r *http.Request) {
 // @Failure      401   {object}  ErrorResponse
 // @Failure      403   {object}  ErrorResponse
 // @Failure      404   {object}  ErrorResponse
+// @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
+// @Failure      429   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/dishes/{id} [patch]
 func (app *application) updateDish(w http.ResponseWriter, r *http.Request) {
@@ -282,8 +287,7 @@ func (app *application) updateDish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var in patchDishRequest
-	if err := decodeJSON(w, r, &in); err != nil {
-		app.badRequest(w, "malformed JSON body")
+	if !app.readJSON(w, r, &in) {
 		return
 	}
 

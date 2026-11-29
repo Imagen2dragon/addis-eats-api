@@ -1,16 +1,20 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
 	"github.com/Imagen2dragon/addis-eats-api/internal/user"
+	"golang.org/x/time/rate"
 )
 
 const version = "1.0.0"
@@ -25,20 +29,23 @@ const version = "1.0.0"
 // @name                        Authorization
 
 type config struct {
-	addr      string
-	env       string
-	origins   []string
-	jwtSecret string
+	addr             string
+	env              string
+	origins          []string
+	jwtSecret        string
+	rateLimitEnabled bool
 }
 
 type application struct {
-	config config
-	logger *slog.Logger
-	dishes menu.DishStore
-	orders order.Store
-	users  user.Store
-	auth   *auth.Manager
-	tokens *auth.RefreshStore
+	config       config
+	logger       *slog.Logger
+	dishes       menu.DishStore
+	orders       order.Store
+	users        user.Store
+	auth         *auth.Manager
+	tokens       *auth.RefreshStore
+	apiLimiter   *rateLimiterStore
+	loginLimiter *rateLimiterStore
 }
 
 func loadConfig() config {
@@ -64,10 +71,11 @@ func loadConfig() config {
 	}
 
 	return config{
-		addr:      addr,
-		env:       env,
-		origins:   origins,
-		jwtSecret: os.Getenv("JWT_SECRET"),
+		addr:             addr,
+		env:              env,
+		origins:          origins,
+		jwtSecret:        os.Getenv("JWT_SECRET"),
+		rateLimitEnabled: true,
 	}
 }
 
@@ -91,14 +99,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	app := &application{
-		config: cfg,
-		logger: logger,
-		dishes: menu.NewMemoryStore(),
-		orders: order.NewMemoryStore(),
-		users:  user.NewMemoryStore(),
-		auth:   authMgr,
-		tokens: auth.NewRefreshStore(),
+		config:       cfg,
+		logger:       logger,
+		dishes:       menu.NewMemoryStore(),
+		orders:       order.NewMemoryStore(),
+		users:        user.NewMemoryStore(),
+		auth:         authMgr,
+		tokens:       auth.NewRefreshStore(),
+		apiLimiter:   newRateLimiterStore(ctx, rate.Limit(2), 4),
+		loginLimiter: newRateLimiterStore(ctx, rate.Every(time.Minute/5), 5),
 	}
 
 	srv := &http.Server{

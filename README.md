@@ -1,33 +1,26 @@
-# Addis Eats API (M4 Day 62)
+# Addis Eats API (M4 Day 63)
 
-Role-based access control (`requireRole`) and per-object authorization (BOLA defense) for `addis-eats-api`.
+API security hardening, token-bucket rate limiting (`golang.org/x/time/rate`), mass-assignment defense, and OWASP API Security Top 10 audit for `addis-eats-api`.
 
-## Permission Matrix
+## SECURITY Audit
 
-| Route | Required Role | Object Ownership / Policy | Unauthorized / BOLA Status |
+| # | Control | Implementation | Verification |
 | :--- | :--- | :--- | :--- |
-| `GET /v1/health`, `/swagger/` | Public | — | — |
-| `POST /v1/auth/login`, `/refresh` | Public | Credential / refresh token check | `401` |
-| `GET /v1/dishes`, `/{id}` | Public | — | `404` if missing |
-| `POST /v1/dishes` | `restaurant` | Sets `restaurant_id = claims.Sub` | `401` / `403` |
-| `PATCH /v1/dishes/{id}` | `restaurant` | `d.RestaurantID == claims.Sub` | `401` / `403` / `404` |
-| `POST /v1/orders` | `customer` | Sets `user_id = claims.Sub` | `401` / `403` |
-| `GET /v1/orders` | Any authed | Store `Filter` scoped to `claims.Sub` by role | `401` |
-| `GET /v1/orders/{id}` | Any authed | Owner customer, assigned courier, or dish-owning restaurant | `401` / `404` (hides existence) |
-| `PATCH /v1/orders/{id}` | Any authed | Customer (`cancelled` while `placed`); Restaurant (`accepted`/`cooking`/`cancelled`); Courier (`cooking`/`on_the_way`/`delivered`) | `404` wrong object, `403` wrong action, `409` illegal transition |
+| 1 | Authentication fail-closed | HS256 JWT + `iss`/`aud`/`exp` validation (`requireAuth`); startup exits if `JWT_SECRET < 16B` | `auth_test.go`, `security_test.go` |
+| 2 | Role-based access control | `requireRole` middleware fails closed (`403`) | `policy_test.go`, `security_test.go` |
+| 3 | Object-level ownership (BOLA / API1) | Store-scoped `order.Filter`, `canViewOrder`/`canModifyDish` return `404` | `policy_test.go`, `security_test.go` |
+| 4 | Algorithm confusion & replay | `jwt.WithValidMethods([]string{"HS256"})`; single-use SHA-256 rotated refresh tokens | `auth_test.go`, `security_test.go` |
+| 5 | Secret/PII hygiene | `user.Phone` omitted from JSON & masked in `slog`; bcrypt `DummyHash`; `no-store` cache control | `security_test.go` |
+| 6 | Mass assignment defense (API3) | Role-specific PATCH DTOs (`customerPatchOrderRequest`, `courierPatchOrderRequest`, `restaurantPatchOrderRequest`) + `DisallowUnknownFields` | `security_test.go` |
+| 7 | Bounded payloads & pagination | `http.MaxBytesReader` (1 MiB -> `413`) on all writes; `limit = min(limit, 100)` on all collections | `security_test.go`, `audit.sh` |
+| 8 | Brute-force & rate limiting | Per-key `rate.Limiter` (2 rps, burst 4; login 5/min, burst 5), `RemoteAddr`-only client IP, `429` + `Retry-After` + `Warn` log | `security_test.go`, `bruteforce.sh` |
+| 9 | Transport headers & strict CORS | `nosniff`, `DENY`, `no-referrer`; exact-match `CORS_ORIGINS` allowlist | `middleware_test.go`, `security_test.go` |
 
-Returning `404` rather than `403` on non-owned object lookups prevents cross-tenant object ID enumeration (OWASP API1:2023 BOLA).
+### Residual Risks
 
-## Seeded Test Users
-
-| Account | Role | Phone | Password |
-| :--- | :--- | :--- | :--- |
-| Almaz (`u-cust1`) | `customer` | `0911223344` | `almaz-pass-123` |
-| Abebe (`u-cust2`) | `customer` | `0944556677` | `abebe-pass-123` |
-| Dawit (`u-cour1`) | `courier` | `0922334455` | `dawit-pass-123` |
-| Samuel (`u-cour2`) | `courier` | `0966778899` | `samuel-pass-123` |
-| Kategna (`u-rest1`) | `restaurant` | `0933445566` | `kategna-pass-123` |
-| Yod (`u-rest2`) | `restaurant` | `0955667788` | `yod-pass-123` |
+- **In-memory rate buckets & stores:** Per-instance memory state resets on restart and is not shared across horizontal replicas (move buckets and refresh/order stores to Redis/PostgreSQL before scaling horizontally).
+- **Direct peer IP assumptions:** `clientIP` reads `r.RemoteAddr` directly; when deploying behind a trusted reverse proxy or load balancer, parse `X-Forwarded-For` / `Forwarded` strictly after verifying the peer IP belongs to a trusted proxy CIDR.
+- **No TLS termination in app binary:** Production deployments must terminate HTTPS at the reverse proxy (`Caddy`/`nginx`/cloud ALB) and add `Strict-Transport-Security`.
 
 ## Verify
 
