@@ -1,6 +1,6 @@
-# Addis Eats API — Day 52 (Track Setup & Language Fundamentals I)
+# Addis Eats API — Day 53 (Language Fundamentals II)
 
-In-class exercise: print an Addis Eats order receipt in `cmd/api/main.go` keeping all money arithmetic in integer `santim` (except the explicit `float64` 5% service-fee step and display formatting).
+In-class exercise: structured domain packages (`internal/menu`, `internal/delivery`, `internal/order`) with typed structs, pointer vs. value receivers, maps with comma-ok, and wrapped sentinel errors tested via `errors.Is`.
 
 ## Run
 

@@ -1,57 +1,47 @@
 package main
 
 import (
+	"errors"
 	"fmt"
-	"strings"
+
+	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
+	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
+	"github.com/Imagen2dragon/addis-eats-api/internal/order"
 )
 
 func main() {
-	// Step 1: Four dishes with names and prices in santim.
-	names := []string{"Doro Wat", "Shiro", "Tibs", "Injera basket"}
-	pricesSantim := []int{18500, 12000, 24000, 4500}
+	dishes := menu.Menu()
 
-	// Step 2 & 3: Loop over dishes, format each in ETB, and sum subtotal in santim.
-	subtotalSantim := 0
-	fmt.Println("=== Addis Eats Receipt ===")
-	for i, price := range pricesSantim {
-		fmt.Printf("%-15s %.2f ETB\n", names[i], float64(price)/100)
-		subtotalSantim += price
-	}
+	// 1. Valid order with four dishes in a served area.
+	validOrder := order.Order{ID: 1, Area: "Bole"}
+	validOrder.AddItem(dishes[0])
+	validOrder.AddItem(dishes[1])
+	validOrder.AddItem(dishes[2])
+	validOrder.AddItem(dishes[3])
 
-	// 5% service fee calculated with explicit float64 conversion and truncated to int.
-	serviceFeeSantim := int(float64(subtotalSantim) * 5 / 100)
+	printOrderSummary(validOrder)
 
-	// Step 4: Switch on delivery area for delivery fee in santim.
-	area := "Bole"
-	var deliveryFeeSantim int
-	switch area {
-	case "Bole":
-		deliveryFeeSantim = 3000
-	case "Kazanchis":
-		deliveryFeeSantim = 3500
-	case "Piassa":
-		deliveryFeeSantim = 4000
-	case "Megenagna":
-		deliveryFeeSantim = 4500
+	// 2. Invalid order: empty items.
+	emptyOrder := order.Order{ID: 2, Area: "Bole"}
+	printOrderSummary(emptyOrder)
+
+	// 3. Invalid order: unserved delivery area ("Ayat").
+	unservedOrder := order.Order{ID: 3, Area: "Ayat"}
+	unservedOrder.AddItem(dishes[1])
+	printOrderSummary(unservedOrder)
+}
+
+func printOrderSummary(o order.Order) {
+	total, err := o.TotalSantim()
+	switch {
+	case errors.Is(err, order.ErrEmptyOrder):
+		fmt.Printf("Order #%d rejected: cannot total an empty order\n", o.ID)
+	case errors.Is(err, delivery.ErrUnservedArea):
+		fmt.Printf("Order #%d rejected: %s is outside our delivery zones (%v)\n", o.ID, o.Area, err)
+	case err != nil:
+		fmt.Printf("Order #%d failed: %v\n", o.ID, err)
 	default:
-		deliveryFeeSantim = 5000
-	}
-
-	// Step 5: Free delivery when subtotal reaches 50000 santim (500.00 ETB).
-	if subtotalSantim >= 50000 {
-		deliveryFeeSantim = 0
-	}
-
-	grandTotalSantim := subtotalSantim + serviceFeeSantim + deliveryFeeSantim
-
-	// Step 6: Print totals and customer phone only if it starts with "09".
-	fmt.Printf("Subtotal:       %.2f ETB\n", float64(subtotalSantim)/100)
-	fmt.Printf("Service Fee:    %.2f ETB\n", float64(serviceFeeSantim)/100)
-	fmt.Printf("Delivery (%s): %.2f ETB\n", area, float64(deliveryFeeSantim)/100)
-	fmt.Printf("Grand Total:    %.2f ETB\n", float64(grandTotalSantim)/100)
-
-	customerPhone := "0911223344"
-	if strings.HasPrefix(customerPhone, "09") {
-		fmt.Printf("Customer Phone: %s\n", customerPhone)
+		fmt.Printf("Order #%d (%s): subtotal=%d santim, total=%d santim (%.2f ETB)\n",
+			o.ID, o.Area, o.SubtotalSantim(), total, float64(total)/100)
 	}
 }
