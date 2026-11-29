@@ -1,0 +1,51 @@
+### 1. Public liveness and menu remain unauthenticated
+GET http://localhost:8080/v1/dishes
+
+### 2. Unauthenticated order creation returns 401
+POST http://localhost:8080/v1/orders
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "dish_ids": ["d1", "d2"]
+}
+
+### 3. Log in with Almaz's credentials
+# Seeded users:
+#   Almaz (customer):   0911223344 / almaz-pass-123
+#   Dawit (courier):    0922334455 / dawit-pass-123
+#   Kategna (restaurant): 0933445566 / kategna-pass-123
+POST http://localhost:8080/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+251 911 22 33 44",
+  "password": "almaz-pass-123"
+}
+
+### 4. Wrong password and unknown phone return identical 401 envelope
+POST http://localhost:8080/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "0999887766",
+  "password": "not-the-password"
+}
+
+### 5. Create order using Bearer token
+POST http://localhost:8080/v1/orders
+Authorization: Bearer REPLACE_WITH_ACCESS_TOKEN
+Content-Type: application/json
+
+{
+  "area": "Bole",
+  "dish_ids": ["d1", "d2"]
+}
+
+### 6. Rotate refresh token (single-use)
+POST http://localhost:8080/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "REPLACE_WITH_REFRESH_TOKEN"
+}

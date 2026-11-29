@@ -3,11 +3,11 @@ package order
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
+	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 	"github.com/Imagen2dragon/addis-eats-api/internal/validator"
 )
 
@@ -27,23 +27,12 @@ type Store interface {
 	Update(o *Order) error
 }
 
-// Phone masks all but the last two digits when written to structured logs.
-type Phone string
-
-// LogValue implements slog.LogValuer so full phone numbers never reach logs.
-func (p Phone) LogValue() slog.Value {
-	s := string(p)
-	if len(s) <= 2 {
-		return slog.StringValue("****")
-	}
-	return slog.StringValue("******" + s[len(s)-2:])
-}
-
 // Order models a customer food order in Addis Eats.
 type Order struct {
 	ID                string      `json:"id"`
+	UserID            string      `json:"user_id"`
 	Area              string      `json:"area"`
-	Phone             Phone       `json:"phone" swaggertype:"string"`
+	Phone             user.Phone  `json:"-" swaggertype:"string"`
 	Items             []menu.Dish `json:"items"`
 	Status            Status      `json:"status" swaggertype:"string" enums:"placed,accepted,cooking,on_the_way,delivered,cancelled"`
 	SubtotalSantim    int         `json:"subtotal_santim"`
@@ -53,8 +42,8 @@ type Order struct {
 	PlacedAt          time.Time   `json:"placed_at"`
 }
 
-// New constructs a domain-valid Order in the Placed state, enforcing core invariants.
-func New(area, phone string, items []menu.Dish) (Order, error) {
+// New constructs a domain-valid Order in the Placed state for userID.
+func New(userID, area string, phone user.Phone, items []menu.Dish) (Order, error) {
 	if len(items) == 0 {
 		return Order{}, &validator.Error{Fields: map[string]string{
 			"dish_ids": "must not be empty",
@@ -64,8 +53,9 @@ func New(area, phone string, items []menu.Dish) (Order, error) {
 	copied := make([]menu.Dish, len(items))
 	copy(copied, items)
 	o := Order{
+		UserID: userID,
 		Area:   area,
-		Phone:  Phone(phone),
+		Phone:  phone,
 		Items:  copied,
 		Status: Placed,
 	}

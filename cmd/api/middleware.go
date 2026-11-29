@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 )
 
 type contextKey string
@@ -17,6 +19,7 @@ type contextKey string
 const (
 	requestIDKey contextKey = "requestID"
 	loggerKey    contextKey = "logger"
+	claimsKey    contextKey = "claims"
 )
 
 type middleware func(http.Handler) http.Handler
@@ -80,6 +83,11 @@ func loggerFrom(r *http.Request) *slog.Logger {
 		return l
 	}
 	return slog.Default()
+}
+
+func claimsFrom(r *http.Request) (auth.Claims, bool) {
+	c, ok := r.Context().Value(claimsKey).(auth.Claims)
+	return c, ok && c.Sub != ""
 }
 
 func (app *application) recoverPanic(next http.Handler) http.Handler {
@@ -169,5 +177,30 @@ func (app *application) enableCORS(next http.Handler) http.Handler {
 		}
 
 		next.ServeHTTP(w, r)
+	})
+}
+
+func (app *application) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Authorization")
+
+		header := r.Header.Get("Authorization")
+		token, ok := strings.CutPrefix(header, "Bearer ")
+		token = strings.TrimSpace(token)
+		if !ok || token == "" {
+			app.invalidToken(w)
+			return
+		}
+
+		claims, err := app.auth.Verify(token)
+		if err != nil {
+			app.invalidToken(w)
+			return
+		}
+
+		reqLogger := loggerFrom(r).With("user_id", claims.Sub)
+		ctx := context.WithValue(r.Context(), claimsKey, claims)
+		ctx = context.WithValue(ctx, loggerKey, reqLogger)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

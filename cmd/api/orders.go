@@ -9,18 +9,21 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
+	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 	"github.com/Imagen2dragon/addis-eats-api/internal/validator"
 )
 
 type createOrderRequest struct {
 	Area    string   `json:"area" example:"Bole"`
-	Phone   string   `json:"phone" example:"0911223344"`
+	Phone   string   `json:"phone,omitempty" example:"0911223344"`
 	DishIDs []string `json:"dish_ids" example:"d1,d2"`
 }
 
 func (in *createOrderRequest) Normalize() {
 	in.Area = strings.TrimSpace(in.Area)
-	in.Phone = validator.NormalizePhone(in.Phone)
+	if in.Phone != "" {
+		in.Phone = validator.NormalizePhone(in.Phone)
+	}
 }
 
 func (in createOrderRequest) Validate(v *validator.Validator) {
@@ -29,7 +32,6 @@ func (in createOrderRequest) Validate(v *validator.Validator) {
 		v.Check(validator.In(in.Area, delivery.ServedAreas...), "area", "must be a served delivery area")
 	}
 
-	v.Check(in.Phone != "", "phone", "must be provided")
 	if in.Phone != "" {
 		v.Check(validator.Matches(in.Phone, validator.PhoneRx), "phone", "must be a valid TeleBirr number")
 	}
@@ -49,23 +51,27 @@ func (in patchOrderRequest) Validate(v *validator.Validator) {
 
 // createOrder godoc
 // @Summary      Place an order
-// @Description  Creates a new order and computes subtotal, service fee, and delivery fee in santim.
+// @Description  Creates a new order for the authenticated user and computes subtotal, service fee, and delivery fee in santim.
 // @Tags         orders
+// @Security     BearerAuth
 // @Accept       json
 // @Produce      json
 // @Param        body  body      createOrderRequest  true  "Order payload"
 // @Success      201   {object}  OrderResponse
 // @Failure      400   {object}  ErrorResponse
+// @Failure      401   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Router       /v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+	claims, ok := claimsFrom(r)
+	if !ok {
+		app.invalidToken(w)
+		return
+	}
 
 	var in createOrderRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		app.badRequest(w, "malformed JSON body")
 		return
 	}
@@ -76,6 +82,20 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	if !v.Valid() {
 		app.failedValidation(w, v.Errors)
 		return
+	}
+
+	phone := user.Phone(in.Phone)
+	if phone == "" {
+		u, err := app.users.ByID(claims.Sub)
+		if err != nil {
+			if errors.Is(err, user.ErrNotFound) {
+				app.invalidToken(w)
+				return
+			}
+			app.serverError(w, r, err)
+			return
+		}
+		phone = u.Phone
 	}
 
 	items := make([]menu.Dish, 0, len(in.DishIDs))
@@ -92,7 +112,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		items = append(items, d)
 	}
 
-	o, err := order.New(in.Area, in.Phone, items)
+	o, err := order.New(claims.Sub, in.Area, phone, items)
 	if err != nil {
 		app.handleError(w, r, err)
 		return
@@ -138,12 +158,14 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 // @Summary      Update order status
 // @Description  Transitions an order status along its allowed lifecycle.
 // @Tags         orders
+// @Security     BearerAuth
 // @Accept       json
 // @Produce      json
 // @Param        id    path      string             true  "Order ID"
 // @Param        body  body      patchOrderRequest  true  "Target status"
 // @Success      200   {object}  OrderResponse
 // @Failure      400   {object}  ErrorResponse
+// @Failure      401   {object}  ErrorResponse
 // @Failure      404   {object}  ErrorResponse
 // @Failure      409   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
@@ -156,12 +178,8 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
-
 	var in patchOrderRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		app.badRequest(w, "malformed JSON body")
 		return
 	}

@@ -7,22 +7,28 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
+	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 )
 
 const version = "1.0.0"
 
-// @title        Addis Eats API
-// @version      1.0
-// @description  Food delivery REST API for Addis Ababa.
-// @host         localhost:8080
-// @BasePath     /
+// @title                       Addis Eats API
+// @version                     1.0
+// @description                 Food delivery REST API for Addis Ababa.
+// @host                        localhost:8080
+// @BasePath                    /
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
 
 type config struct {
-	addr    string
-	env     string
-	origins []string
+	addr      string
+	env       string
+	origins   []string
+	jwtSecret string
 }
 
 type application struct {
@@ -30,6 +36,9 @@ type application struct {
 	logger *slog.Logger
 	dishes menu.DishReader
 	orders order.Store
+	users  user.Store
+	auth   *auth.Manager
+	tokens *auth.RefreshStore
 }
 
 func loadConfig() config {
@@ -55,9 +64,10 @@ func loadConfig() config {
 	}
 
 	return config{
-		addr:    addr,
-		env:     env,
-		origins: origins,
+		addr:      addr,
+		env:       env,
+		origins:   origins,
+		jwtSecret: os.Getenv("JWT_SECRET"),
 	}
 }
 
@@ -75,11 +85,20 @@ func main() {
 	cfg := loadConfig()
 	logger := newLogger(cfg.env)
 
+	authMgr, err := auth.NewManager(cfg.jwtSecret)
+	if err != nil {
+		logger.Error("invalid JWT configuration", "err", err)
+		os.Exit(1)
+	}
+
 	app := &application{
 		config: cfg,
 		logger: logger,
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
+		users:  user.NewMemoryStore(),
+		auth:   authMgr,
+		tokens: auth.NewRefreshStore(),
 	}
 
 	srv := &http.Server{

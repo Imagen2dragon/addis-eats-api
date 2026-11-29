@@ -1,20 +1,30 @@
-# Addis Eats API — Day 60 (Logging & API Documentation)
+# Addis Eats API (M4 Day 61)
 
-Migrates logging to structured `log/slog` with request-scoped correlation IDs and adds code-first OpenAPI 3 / Swagger UI documentation (`swaggo`).
+Stateless HS256 JWT authentication and rotating opaque refresh tokens for `addis-eats-api`.
 
-## Logging Policy
+## Authentication Architecture
 
-- **Output:** `stdout` only (`slog.NewTextHandler` at `Debug` when `APP_ENV=development`; `slog.NewJSONHandler` at `Info` otherwise).
-- **Correlation:** `requestID` middleware derives `app.logger.With("request_id", id)` into the request context, so every error and request-completion line shares the same `request_id`.
-- **Health Noise:** `GET /v1/health` logs at `Debug` rather than `Info`.
-- **Redaction:** `order.Phone` implements `slog.LogValuer` masking all but the last two digits; request bodies and secrets are never logged.
+- **Password verification (`internal/user`):** Bcrypt (`bcrypt.DefaultCost`) with constant-time dummy comparison against `user.DummyHash` on unknown phone lookups so attackers cannot enumerate accounts by timing or error message.
+- **Access tokens (`internal/auth/token.go`):** Short-lived (15 min) HS256 JWTs carrying `sub` and `role`, with `iss`, `aud`, `iat`, `nbf`, and `exp` validated on every request (`jwt.WithValidMethods([]string{"HS256"})`).
+- **Refresh tokens (`internal/auth/refresh.go`):** Single-use 24-byte `crypto/rand` tokens (`rt_<hex>`) stored as SHA-256 hashes (7-day TTL) and rotated on each call to `POST /v1/auth/refresh`.
+- **Fail-closed startup:** Server refuses to start unless `JWT_SECRET` is set to at least 16 bytes.
 
-## Swagger UI
+## Seeded Users
 
-Publicly served at `/swagger/` (enabled deliberately because Addis Eats is a public food-delivery API):
+| Account | Role | Phone | Password |
+| :--- | :--- | :--- | :--- |
+| Almaz | `customer` | `0911223344` | `almaz-pass-123` |
+| Dawit | `courier` | `0922334455` | `dawit-pass-123` |
+| Kategna | `restaurant` | `0933445566` | `kategna-pass-123` |
 
-```bash
-swag init -g cmd/api/main.go -o docs
+## Run & Verify
+
+```powershell
+$env:JWT_SECRET = "dev-secret-change-me-32-characters"
 go run ./cmd/api
-# Open http://localhost:8080/swagger/index.html
+```
+
+```powershell
+go vet ./...
+go test -v ./...
 ```

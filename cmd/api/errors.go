@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"github.com/Imagen2dragon/addis-eats-api/internal/auth"
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
@@ -19,6 +20,18 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func (app *application) badRequest(w http.ResponseWriter, msg string) {
 	writeError(w, http.StatusBadRequest, msg)
+}
+
+func (app *application) unauthorized(w http.ResponseWriter, msg string) {
+	writeError(w, http.StatusUnauthorized, msg)
+}
+
+func (app *application) invalidCredentials(w http.ResponseWriter) {
+	app.unauthorized(w, "invalid credentials")
+}
+
+func (app *application) invalidToken(w http.ResponseWriter) {
+	app.unauthorized(w, "invalid or missing authentication token")
 }
 
 func (app *application) notFound(w http.ResponseWriter, msg string) {
@@ -58,6 +71,10 @@ func (app *application) handleError(w http.ResponseWriter, r *http.Request, err 
 	switch {
 	case errors.As(err, &vErr):
 		app.failedValidation(w, vErr.Fields)
+	case errors.Is(err, auth.ErrInvalidToken):
+		app.invalidToken(w)
+	case errors.Is(err, auth.ErrInvalidRefreshToken):
+		app.invalidCredentials(w)
 	case errors.Is(err, menu.ErrNotFound), errors.Is(err, order.ErrNotFound):
 		app.notFound(w, "resource not found")
 	case errors.Is(err, order.ErrIllegalTransition):

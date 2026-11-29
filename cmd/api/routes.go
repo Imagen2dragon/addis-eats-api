@@ -13,18 +13,26 @@ import (
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 
+	authed := func(h http.HandlerFunc) http.Handler {
+		return app.requireAuth(h)
+	}
+
 	// system
 	mux.HandleFunc("GET /v1/health", app.health)
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
+
+	// auth
+	mux.HandleFunc("POST /v1/auth/login", app.login)
+	mux.HandleFunc("POST /v1/auth/refresh", app.refresh)
 
 	// dishes
 	mux.HandleFunc("GET /v1/dishes", app.listDishes)
 	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
 
 	// orders
-	mux.HandleFunc("POST /v1/orders", app.createOrder)
+	mux.Handle("POST /v1/orders", authed(app.createOrder))
 	mux.HandleFunc("GET /v1/orders/{id}", app.showOrder)
-	mux.HandleFunc("PATCH /v1/orders/{id}", app.updateOrder)
+	mux.Handle("PATCH /v1/orders/{id}", authed(app.updateOrder))
 
 	// catch-all JSON 404
 	mux.HandleFunc("/", app.notFoundRoute)

@@ -66,6 +66,36 @@ definitions:
       data:
         $ref: '#/definitions/order.Order'
     type: object
+  main.TokenPayload:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        example: 900
+        type: integer
+      refresh_token:
+        type: string
+      token_type:
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/main.TokenUser'
+    type: object
+  main.TokenResponse:
+    properties:
+      data:
+        $ref: '#/definitions/main.TokenPayload'
+    type: object
+  main.TokenUser:
+    properties:
+      id:
+        example: u-cust1
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/user.Role'
+        example: customer
+    type: object
   main.createOrderRequest:
     properties:
       area:
@@ -82,10 +112,25 @@ definitions:
         example: "0911223344"
         type: string
     type: object
+  main.loginRequest:
+    properties:
+      password:
+        example: almaz-pass-123
+        type: string
+      phone:
+        example: "0911223344"
+        type: string
+    type: object
   main.patchOrderRequest:
     properties:
       status:
         example: accepted
+        type: string
+    type: object
+  main.refreshRequest:
+    properties:
+      refresh_token:
+        example: rt_...
         type: string
     type: object
   menu.Dish:
@@ -113,8 +158,6 @@ definitions:
         items:
           $ref: '#/definitions/menu.Dish'
         type: array
-      phone:
-        type: string
       placed_at:
         type: string
       service_fee_santim:
@@ -132,7 +175,19 @@ definitions:
         type: integer
       total_santim:
         type: integer
+      user_id:
+        type: string
     type: object
+  user.Role:
+    enum:
+    - customer
+    - courier
+    - restaurant
+    type: string
+    x-enum-varnames:
+    - RoleCustomer
+    - RoleCourier
+    - RoleRestaurant
 host: localhost:8080
 info:
   contact: {}
@@ -140,6 +195,84 @@ info:
   title: Addis Eats API
   version: "1.0"
 paths:
+  /v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Verifies credentials and issues a short-lived JWT access token
+        plus a rotating refresh token.
+      parameters:
+      - description: Credentials
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/main.loginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Log in with phone and password
+      tags:
+      - auth
+  /v1/auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Exchanges a single-use refresh token for a fresh access and refresh
+        token pair.
+      parameters:
+      - description: Refresh token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/main.refreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Rotate refresh token
+      tags:
+      - auth
   /v1/dishes:
     get:
       description: Returns a paginated, filtered, and sorted list of Addis Eats dishes.
@@ -225,8 +358,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a new order and computes subtotal, service fee, and delivery
-        fee in santim.
+      description: Creates a new order for the authenticated user and computes subtotal,
+        service fee, and delivery fee in santim.
       parameters:
       - description: Order payload
         in: body
@@ -245,6 +378,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "422":
           description: Unprocessable Entity
           schema:
@@ -253,6 +390,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Place an order
       tags:
       - orders
@@ -310,6 +449,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -326,7 +469,14 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/main.ErrorResponse'
+      security:
+      - BearerAuth: []
       summary: Update order status
       tags:
       - orders
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"
