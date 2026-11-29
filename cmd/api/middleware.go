@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,7 +14,10 @@ import (
 
 type contextKey string
 
-const requestIDKey contextKey = "requestID"
+const (
+	requestIDKey contextKey = "requestID"
+	loggerKey    contextKey = "logger"
+)
 
 type middleware func(http.Handler) http.Handler
 
@@ -71,12 +75,19 @@ func requestIDFrom(r *http.Request) string {
 	return id
 }
 
+func loggerFrom(r *http.Request) *slog.Logger {
+	if l, ok := r.Context().Value(loggerKey).(*slog.Logger); ok && l != nil {
+		return l
+	}
+	return slog.Default()
+}
+
 func (app *application) recoverPanic(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
 				w.Header().Set("Connection", "close")
-				app.serverError(w, fmt.Errorf("panic: %v", rec))
+				app.serverError(w, r, fmt.Errorf("panic: %v", rec))
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -90,7 +101,15 @@ func (app *application) requestID(next http.Handler) http.Handler {
 			id = newRequestID()
 		}
 		w.Header().Set("X-Request-Id", id)
+
+		baseLogger := app.logger
+		if baseLogger == nil {
+			baseLogger = slog.Default()
+		}
+		reqLogger := baseLogger.With("request_id", id)
+
 		ctx := context.WithValue(r.Context(), requestIDKey, id)
+		ctx = context.WithValue(ctx, loggerKey, reqLogger)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -102,12 +121,24 @@ func (app *application) logRequest(next http.Handler) http.Handler {
 
 		next.ServeHTTP(sw, r)
 
-		app.logger.Printf("%s %s %d %s %s",
-			r.Method,
-			r.URL.Path,
-			sw.status,
-			time.Since(start).Round(time.Millisecond),
-			requestIDFrom(r),
+		// Demote liveness probe logging to Debug to avoid Info log noise in production.
+		if r.URL.Path == "/v1/health" || r.URL.Path == "/health" {
+			loggerFrom(r).Debug("health check",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", sw.status,
+				"duration_ms", time.Since(start).Milliseconds(),
+				"bytes", sw.written,
+			)
+			return
+		}
+
+		loggerFrom(r).Info("request completed",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", sw.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+			"bytes", sw.written,
 		)
 	})
 }

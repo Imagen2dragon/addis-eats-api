@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -11,14 +11,23 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/order"
 )
 
+const version = "1.0.0"
+
+// @title        Addis Eats API
+// @version      1.0
+// @description  Food delivery REST API for Addis Ababa.
+// @host         localhost:8080
+// @BasePath     /
+
 type config struct {
 	addr    string
+	env     string
 	origins []string
 }
 
 type application struct {
 	config config
-	logger *log.Logger
+	logger *slog.Logger
 	dishes menu.DishReader
 	orders order.Store
 }
@@ -27,6 +36,11 @@ func loadConfig() config {
 	addr := os.Getenv("API_ADDR")
 	if addr == "" {
 		addr = ":8080"
+	}
+
+	env := os.Getenv("APP_ENV")
+	if env == "" {
+		env = "production"
 	}
 
 	rawOrigins := os.Getenv("CORS_ORIGINS")
@@ -42,16 +56,28 @@ func loadConfig() config {
 
 	return config{
 		addr:    addr,
+		env:     env,
 		origins: origins,
 	}
 }
 
+func newLogger(env string) *slog.Logger {
+	var handler slog.Handler
+	if env == "development" {
+		handler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})
+	} else {
+		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})
+	}
+	return slog.New(handler)
+}
+
 func main() {
 	cfg := loadConfig()
+	logger := newLogger(cfg.env)
 
 	app := &application{
 		config: cfg,
-		logger: log.New(os.Stdout, "", log.LstdFlags),
+		logger: logger,
 		dishes: menu.NewMemoryStore(),
 		orders: order.NewMemoryStore(),
 	}
@@ -64,6 +90,14 @@ func main() {
 		IdleTimeout:  time.Minute,
 	}
 
-	app.logger.Printf("listening on %s", cfg.addr)
-	app.logger.Fatal(srv.ListenAndServe())
+	logger.Info("starting server",
+		"addr", cfg.addr,
+		"env", cfg.env,
+		"version", version,
+	)
+
+	if err := srv.ListenAndServe(); err != nil {
+		logger.Error("server exited", "err", err)
+		os.Exit(1)
+	}
 }

@@ -3,6 +3,7 @@ package order
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
@@ -26,13 +27,25 @@ type Store interface {
 	Update(o *Order) error
 }
 
+// Phone masks all but the last two digits when written to structured logs.
+type Phone string
+
+// LogValue implements slog.LogValuer so full phone numbers never reach logs.
+func (p Phone) LogValue() slog.Value {
+	s := string(p)
+	if len(s) <= 2 {
+		return slog.StringValue("****")
+	}
+	return slog.StringValue("******" + s[len(s)-2:])
+}
+
 // Order models a customer food order in Addis Eats.
 type Order struct {
 	ID                string      `json:"id"`
 	Area              string      `json:"area"`
-	Phone             string      `json:"phone"`
+	Phone             Phone       `json:"phone" swaggertype:"string"`
 	Items             []menu.Dish `json:"items"`
-	Status            Status      `json:"status"`
+	Status            Status      `json:"status" swaggertype:"string" enums:"placed,accepted,cooking,on_the_way,delivered,cancelled"`
 	SubtotalSantim    int         `json:"subtotal_santim"`
 	ServiceFeeSantim  int         `json:"service_fee_santim"`
 	DeliveryFeeSantim int         `json:"delivery_fee_santim"`
@@ -52,7 +65,7 @@ func New(area, phone string, items []menu.Dish) (Order, error) {
 	copy(copied, items)
 	o := Order{
 		Area:   area,
-		Phone:  phone,
+		Phone:  Phone(phone),
 		Items:  copied,
 		Status: Placed,
 	}

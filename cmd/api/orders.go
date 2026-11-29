@@ -13,9 +13,9 @@ import (
 )
 
 type createOrderRequest struct {
-	Area    string   `json:"area"`
-	Phone   string   `json:"phone"`
-	DishIDs []string `json:"dish_ids"`
+	Area    string   `json:"area" example:"Bole"`
+	Phone   string   `json:"phone" example:"0911223344"`
+	DishIDs []string `json:"dish_ids" example:"d1,d2"`
 }
 
 func (in *createOrderRequest) Normalize() {
@@ -40,13 +40,25 @@ func (in createOrderRequest) Validate(v *validator.Validator) {
 }
 
 type patchOrderRequest struct {
-	Status *order.Status `json:"status"`
+	Status *string `json:"status" example:"accepted"`
 }
 
 func (in patchOrderRequest) Validate(v *validator.Validator) {
-	v.Check(in.Status != nil, "status", "must be provided")
+	v.Check(in.Status != nil && *in.Status != "", "status", "must be provided")
 }
 
+// createOrder godoc
+// @Summary      Place an order
+// @Description  Creates a new order and computes subtotal, service fee, and delivery fee in santim.
+// @Tags         orders
+// @Accept       json
+// @Produce      json
+// @Param        body  body      createOrderRequest  true  "Order payload"
+// @Success      201   {object}  OrderResponse
+// @Failure      400   {object}  ErrorResponse
+// @Failure      422   {object}  ErrorResponse
+// @Failure      500   {object}  ErrorResponse
+// @Router       /v1/orders [post]
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
 
@@ -74,7 +86,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 				app.failedValidation(w, map[string]string{"dish_ids": "unknown dish " + id})
 				return
 			}
-			app.handleError(w, err)
+			app.handleError(w, r, err)
 			return
 		}
 		items = append(items, d)
@@ -82,12 +94,12 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 
 	o, err := order.New(in.Area, in.Phone, items)
 	if err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 
 	if err := app.orders.Create(&o); err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 
@@ -95,6 +107,16 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
 
+// showOrder godoc
+// @Summary      Get an order
+// @Description  Returns a single order by ID.
+// @Tags         orders
+// @Produce      json
+// @Param        id   path      string  true  "Order ID"
+// @Success      200  {object}  OrderResponse
+// @Failure      404  {object}  ErrorResponse
+// @Failure      500  {object}  ErrorResponse
+// @Router       /v1/orders/{id} [get]
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
@@ -104,7 +126,7 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 
 	o, err := app.orders.ByID(id)
 	if err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 
@@ -112,6 +134,21 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
+// updateOrder godoc
+// @Summary      Update order status
+// @Description  Transitions an order status along its allowed lifecycle.
+// @Tags         orders
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string             true  "Order ID"
+// @Param        body  body      patchOrderRequest  true  "Target status"
+// @Success      200   {object}  OrderResponse
+// @Failure      400   {object}  ErrorResponse
+// @Failure      404   {object}  ErrorResponse
+// @Failure      409   {object}  ErrorResponse
+// @Failure      422   {object}  ErrorResponse
+// @Failure      500   {object}  ErrorResponse
+// @Router       /v1/orders/{id} [patch]
 func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 	id, err := readID(r)
 	if err != nil {
@@ -136,19 +173,25 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	o, err := app.orders.ByID(id)
-	if err != nil {
-		app.handleError(w, err)
+	var next order.Status
+	if err := json.Unmarshal([]byte(`"`+*in.Status+`"`), &next); err != nil {
+		app.badRequest(w, "invalid order status")
 		return
 	}
 
-	if err := o.TransitionTo(*in.Status); err != nil {
-		app.handleError(w, err)
+	o, err := app.orders.ByID(id)
+	if err != nil {
+		app.handleError(w, r, err)
+		return
+	}
+
+	if err := o.TransitionTo(next); err != nil {
+		app.handleError(w, r, err)
 		return
 	}
 
 	if err := app.orders.Update(&o); err != nil {
-		app.handleError(w, err)
+		app.handleError(w, r, err)
 		return
 	}
 

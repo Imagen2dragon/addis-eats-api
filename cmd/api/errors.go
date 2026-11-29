@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
 	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
@@ -37,8 +38,13 @@ func (app *application) failedValidation(w http.ResponseWriter, fields map[strin
 	})
 }
 
-func (app *application) serverError(w http.ResponseWriter, err error) {
-	app.logger.Println(err)
+func (app *application) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	loggerFrom(r).Error("server error",
+		"err", err,
+		"method", r.Method,
+		"path", r.URL.Path,
+		"trace", string(debug.Stack()),
+	)
 	writeError(w, http.StatusInternalServerError, "internal error")
 }
 
@@ -46,7 +52,7 @@ func (app *application) notFoundRoute(w http.ResponseWriter, r *http.Request) {
 	app.notFound(w, "the requested resource was not found")
 }
 
-func (app *application) handleError(w http.ResponseWriter, err error) {
+func (app *application) handleError(w http.ResponseWriter, r *http.Request, err error) {
 	var vErr *validator.Error
 
 	switch {
@@ -59,6 +65,6 @@ func (app *application) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, delivery.ErrUnservedArea):
 		app.failedValidation(w, map[string]string{"area": "must be a served delivery area"})
 	default:
-		app.serverError(w, err)
+		app.serverError(w, r, err)
 	}
 }

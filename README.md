@@ -1,17 +1,20 @@
-# Addis Eats API — Day 59 (Middleware)
+# Addis Eats API — Day 60 (Logging & API Documentation)
 
-Wraps the HTTP router in a documented middleware chain (`cmd/api/middleware.go`) without altering handler logic.
+Migrates logging to structured `log/slog` with request-scoped correlation IDs and adds code-first OpenAPI 3 / Swagger UI documentation (`swaggo`).
 
-## Middleware Chain
+## Logging Policy
 
-1. `recoverPanic`: catches panics in request goroutines, closes the connection, logs and emits a JSON `500`.
-2. `requestID`: extracts or generates an `X-Request-Id`, sets the response header, and stores it on `r.Context()`.
-3. `logRequest`: captures response status via `statusWriter` and logs method, path, status, duration, and request id.
-4. `secureHeaders`: sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.
-5. `enableCORS`: validates `Origin` against an exact-match whitelist (`CORS_ORIGINS`, default `http://localhost:3000`), sets `Vary: Origin`, and handles `OPTIONS` preflight with `204`.
+- **Output:** `stdout` only (`slog.NewTextHandler` at `Debug` when `APP_ENV=development`; `slog.NewJSONHandler` at `Info` otherwise).
+- **Correlation:** `requestID` middleware derives `app.logger.With("request_id", id)` into the request context, so every error and request-completion line shares the same `request_id`.
+- **Health Noise:** `GET /v1/health` logs at `Debug` rather than `Info`.
+- **Redaction:** `order.Phone` implements `slog.LogValuer` masking all but the last two digits; request bodies and secrets are never logged.
 
-## Tests
+## Swagger UI
+
+Publicly served at `/swagger/` (enabled deliberately because Addis Eats is a public food-delivery API):
 
 ```bash
-go test -race ./...
+swag init -g cmd/api/main.go -o docs
+go run ./cmd/api
+# Open http://localhost:8080/swagger/index.html
 ```

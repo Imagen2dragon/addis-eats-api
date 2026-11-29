@@ -1,6 +1,11 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	_ "github.com/Imagen2dragon/addis-eats-api/docs"
+	httpSwagger "github.com/swaggo/http-swagger"
+)
 
 // Middleware chain execution order:
 // request  -> recoverPanic -> requestID -> logRequest -> secureHeaders -> enableCORS -> mux
@@ -10,6 +15,7 @@ func (app *application) routes() http.Handler {
 
 	// system
 	mux.HandleFunc("GET /v1/health", app.health)
+	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 
 	// dishes
 	mux.HandleFunc("GET /v1/dishes", app.listDishes)
