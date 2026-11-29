@@ -8,19 +8,18 @@ import (
 )
 
 func (app *application) health(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("ok"))
+	writeJSON(w, http.StatusOK, envelope{
+		"data": map[string]string{"status": "ok"},
+	})
 }
 
 func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	dishes, err := app.dishes.All()
 	if err != nil {
-		app.logger.Println(err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		app.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, dishes)
+	writeJSON(w, http.StatusOK, envelope{"data": dishes})
 }
 
 func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
@@ -28,11 +27,10 @@ func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 	dish, err := app.dishes.ByID(id)
 	switch {
 	case errors.Is(err, menu.ErrNotFound):
-		writeError(w, http.StatusNotFound, "dish not found")
+		app.notFound(w, "dish not found")
 	case err != nil:
-		app.logger.Println(err)
-		writeError(w, http.StatusInternalServerError, "internal error")
+		app.serverError(w, err)
 	default:
-		writeJSON(w, http.StatusOK, dish)
+		writeJSON(w, http.StatusOK, envelope{"data": dish})
 	}
 }

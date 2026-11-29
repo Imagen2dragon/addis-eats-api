@@ -24,7 +24,7 @@ func NewMemoryStore() *MemoryStore {
 	}
 }
 
-// All returns a copy of all dishes in the menu.
+// All returns a copy of all dishes in the menu (never nil so JSON encodes []).
 func (s *MemoryStore) All() ([]Dish, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

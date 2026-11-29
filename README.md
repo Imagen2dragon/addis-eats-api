@@ -1,9 +1,22 @@
-# Addis Eats API — Day 54 (Framework Foundations)
+# Addis Eats API — Day 55 (Building the First API)
 
-In-class exercise: serve the Addis Eats menu over `net/http` using Go 1.22 method-and-path routing, implicit interface satisfaction (`menu.DishReader`), `writeJSON`/`writeError`, and configured timeouts on `http.Server`.
+First working slice of the Addis Eats backend API in Go.
 
-## Run
+> **Note:** Orders and menu items are stored in memory only; all created orders are lost when the process restarts until persistent storage is wired in Module 5.
+
+## Endpoints
+
+| Method | Path | Purpose | Success |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Liveness check | `200` |
+| `GET` | `/menu` | List all dishes | `200` |
+| `GET` | `/menu/{id}` | Fetch one dish | `200` |
+| `POST` | `/orders` | Place an order and compute totals in santim | `201` |
+
+## Run & Verify
 
 ```bash
-go run ./cmd/api
+go run -race ./cmd/api
+# In another terminal:
+bash verify.sh
 ```
