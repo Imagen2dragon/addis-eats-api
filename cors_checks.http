@@ -1,0 +1,22 @@
+# Addis Eats API — Day 59 CORS & Security Header Checks
+
+# 1. Allowed origin (expect Access-Control-Allow-Origin: http://localhost:3000 + Vary: Origin)
+curl -i -H "Origin: http://localhost:3000" http://localhost:8080/v1/dishes
+
+# 2. Disallowed origin (expect NO Access-Control-Allow-Origin header)
+curl -i -H "Origin: https://evil.example" http://localhost:8080/v1/dishes
+
+# 3. CORS preflight OPTIONS (expect 204 No Content + Allow-Methods + Allow-Headers)
+curl -i -X OPTIONS http://localhost:8080/v1/orders \
+  -H "Origin: http://localhost:3000" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: content-type"
+
+# 4. Assert X-Content-Type-Options: nosniff
+curl -sI http://localhost:8080/v1/dishes | grep -i X-Content-Type-Options
+
+# 5. Assert X-Frame-Options: DENY
+curl -sI http://localhost:8080/v1/dishes | grep -i X-Frame-Options
+
+# 6. Assert Referrer-Policy: no-referrer & X-Request-Id echoed
+curl -sI http://localhost:8080/v1/dishes | grep -i -E "Referrer-Policy|X-Request-Id"

@@ -42,7 +42,6 @@ type Order struct {
 
 // New constructs a domain-valid Order in the Placed state, enforcing core invariants.
 func New(area, phone string, items []menu.Dish) (Order, error) {
-	// Deliberate duplicate check at domain boundary so non-HTTP callers cannot construct an empty order.
 	if len(items) == 0 {
 		return Order{}, &validator.Error{Fields: map[string]string{
 			"dish_ids": "must not be empty",

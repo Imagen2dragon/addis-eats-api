@@ -2,6 +2,9 @@ package main
 
 import "net/http"
 
+// Middleware chain execution order:
+// request  -> recoverPanic -> requestID -> logRequest -> secureHeaders -> enableCORS -> mux
+// response <- recoverPanic <- requestID <- logRequest <- secureHeaders <- enableCORS <- mux
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 
@@ -20,5 +23,11 @@ func (app *application) routes() http.Handler {
 	// catch-all JSON 404
 	mux.HandleFunc("/", app.notFoundRoute)
 
-	return mux
+	return chain(mux,
+		app.recoverPanic,
+		app.requestID,
+		app.logRequest,
+		app.secureHeaders,
+		app.enableCORS,
+	)
 }

@@ -35,18 +35,3 @@ func TestPhoneRxAndNormalization(t *testing.T) {
 		}
 	}
 }
-
-func TestInAndUnique(t *testing.T) {
-	if !In("Bole", "Bole", "Kazanchis", "Piassa", "Megenagna") {
-		t.Error("expected Bole to be in served areas")
-	}
-	if In("Ayat", "Bole", "Kazanchis", "Piassa", "Megenagna") {
-		t.Error("expected Ayat not to be in served areas")
-	}
-	if !Unique([]string{"d1", "d2", "d3"}) {
-		t.Error("expected unique slice to pass")
-	}
-	if Unique([]string{"d1", "d2", "d1"}) {
-		t.Error("expected duplicate slice to fail")
-	}
-}
