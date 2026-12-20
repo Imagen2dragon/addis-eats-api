@@ -36,11 +36,11 @@ func TestPolicyPredicates(t *testing.T) {
 	rest2 := auth.Claims{Sub: "u-rest2", Role: user.RoleRestaurant}
 
 	o := order.Order{
-		ID:        "o-test",
-		UserID:    "u-cust1",
-		CourierID: "u-cour1",
-		Status:    order.Placed,
-		Items:     []menu.Dish{{ID: "d1", RestaurantID: "u-rest1", PriceSantim: 18500}},
+		ID:           "o-test",
+		UserID:       "u-cust1",
+		CourierID:    "u-cour1",
+		Status:       order.Placed,
+		RestaurantID: "u-rest1",
 	}
 
 	if !canViewOrder(cust1, o) || canViewOrder(cust2, o) {
@@ -53,7 +53,7 @@ func TestPolicyPredicates(t *testing.T) {
 		t.Errorf("restaurant view policy failed")
 	}
 
-	if !canCancelOrder(cust1, o) || canModifyOrder(cust1, o, order.Accepted) {
+	if !canModifyOrder(cust1, o, order.Cancelled) || canModifyOrder(cust1, o, order.Accepted) {
 		t.Errorf("customer cancel/modify policy failed")
 	}
 	if !canModifyOrder(rest1, o, order.Accepted) || canModifyOrder(rest1, o, order.Delivered) {
@@ -122,15 +122,15 @@ func TestPermissionMatrixAndBOLADefense(t *testing.T) {
 		{"restaurant", rest1Tok},
 		{"courier", cour1Tok},
 	} {
-		rr := doJSON(h, http.MethodPost, "/v1/orders", tc.tok, map[string]any{"area": "Bole", "dish_ids": []string{"d1"}})
+		rr := doJSON(h, http.MethodPost, "/v1/orders", tc.tok, map[string]any{"area": "Bole", "items": []orderItemRequest{{DishID: "d1", Quantity: 1}}})
 		if rr.Code != http.StatusForbidden {
 			t.Errorf("%s POST /v1/orders got %d, want 403", tc.name, rr.Code)
 		}
 	}
 
 	// Place order for cust1 (dish d1 owned by u-rest1) and order for cust2 (dish from u-rest2).
-	o1RR := doJSON(h, http.MethodPost, "/v1/orders", cust1Tok, map[string]any{"area": "Bole", "dish_ids": []string{"d1"}})
-	o2RR := doJSON(h, http.MethodPost, "/v1/orders", cust2Tok, map[string]any{"area": "Kazanchis", "dish_ids": []string{createdDish.Data.ID}})
+	o1RR := doJSON(h, http.MethodPost, "/v1/orders", cust1Tok, map[string]any{"area": "Bole", "items": []orderItemRequest{{DishID: "d1", Quantity: 1}}})
+	o2RR := doJSON(h, http.MethodPost, "/v1/orders", cust2Tok, map[string]any{"area": "Kazanchis", "items": []orderItemRequest{{DishID: createdDish.Data.ID, Quantity: 1}}})
 	var o1, o2 OrderResponse
 	_ = json.Unmarshal(o1RR.Body.Bytes(), &o1)
 	_ = json.Unmarshal(o2RR.Body.Bytes(), &o2)
@@ -175,9 +175,9 @@ func TestPermissionMatrixAndBOLADefense(t *testing.T) {
 		t.Fatalf("rest1 accept got %d: %s", acceptRR.Code, acceptRR.Body.String())
 	}
 
-	// Cust1 trying to cancel after order is Accepted gets 409 Conflict.
-	if rr := doJSON(h, http.MethodPatch, "/v1/orders/"+o1.Data.ID, cust1Tok, map[string]string{"status": "cancelled"}); rr.Code != http.StatusConflict {
-		t.Errorf("cust1 cancelling Accepted order got %d, want 409", rr.Code)
+	// Cust1 trying to cancel after order is Accepted gets 422.
+	if rr := doJSON(h, http.MethodPatch, "/v1/orders/"+o1.Data.ID, cust1Tok, map[string]string{"status": "cancelled"}); rr.Code != http.StatusUnprocessableEntity {
+		t.Errorf("cust1 cancelling Accepted order got %d, want 422", rr.Code)
 	}
 
 	// Courier2 (not assigned) gets 404; assigned Courier1 walks Accepted -> Cooking -> OnTheWay -> Delivered.

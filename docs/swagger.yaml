@@ -143,16 +143,10 @@ definitions:
       area:
         example: Bole
         type: string
-      dish_ids:
-        example:
-        - d1
-        - d2
+      items:
         items:
-          type: string
+          $ref: '#/definitions/main.orderItemRequest'
         type: array
-      phone:
-        example: "0911223344"
-        type: string
     type: object
   main.loginRequest:
     properties:
@@ -162,6 +156,17 @@ definitions:
       phone:
         example: "0911223344"
         type: string
+    type: object
+  main.orderItemRequest:
+    properties:
+      dish_id:
+        example: d2
+        type: string
+      quantity:
+        example: 2
+        maximum: 50
+        minimum: 1
+        type: integer
     type: object
   main.patchDishRequest:
     properties:
@@ -210,6 +215,15 @@ definitions:
       restaurant_id:
         type: string
     type: object
+  order.Item:
+    properties:
+      dish_id:
+        type: string
+      quantity:
+        type: integer
+      unit_santim:
+        type: integer
+    type: object
   order.Order:
     properties:
       area:
@@ -222,9 +236,11 @@ definitions:
         type: string
       items:
         items:
-          $ref: '#/definitions/menu.Dish'
+          $ref: '#/definitions/order.Item'
         type: array
       placed_at:
+        type: string
+      restaurant_id:
         type: string
       service_fee_santim:
         type: integer
@@ -832,10 +848,6 @@ paths:
             $ref: '#/definitions/main.ErrorResponse'
         "404":
           description: Not Found
-          schema:
-            $ref: '#/definitions/main.ErrorResponse'
-        "409":
-          description: Conflict
           schema:
             $ref: '#/definitions/main.ErrorResponse'
         "413":

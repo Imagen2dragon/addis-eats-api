@@ -22,18 +22,6 @@ func canViewOrder(c auth.Claims, o order.Order) bool {
 	}
 }
 
-// canCancelOrder reports whether c is permitted to cancel o.
-func canCancelOrder(c auth.Claims, o order.Order) bool {
-	switch c.Role {
-	case user.RoleCustomer:
-		return o.UserID == c.Sub && o.Status == order.Placed
-	case user.RoleRestaurant:
-		return o.HasRestaurant(c.Sub)
-	default:
-		return false
-	}
-}
-
 // canModifyOrder reports whether c has role permission to drive o to next.
 func canModifyOrder(c auth.Claims, o order.Order, next order.Status) bool {
 	switch c.Role {

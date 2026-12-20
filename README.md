@@ -1,6 +1,22 @@
-# Addis Eats API (M4 Day 64)
+# Addis Eats API (M4 Day 71)
 
-Secure multipart dish image uploads and isolated local storage for `addis-eats-api`.
+This branch updates order creation and status changes. Read the [contract and transition table](docs/design.md).
+
+## Try an order
+
+With Go installed and JWT_SECRET set as described below, run `go run ./cmd/api`. Open [Swagger](http://localhost:8080/swagger/index.html) or use [the HTTP examples](auth_checks.http).
+
+1. Log in with the seeded customer in auth_checks.http. In Swagger, select Authorize and enter `Bearer <access token>`.
+2. Send `POST /v1/orders` with the following JSON.
+
+```json
+{"area":"Bole","items":[{"dish_id":"d2","quantity":2}]}
+```
+
+3. Expect 201 and a Location header. Two Shiro cost 24,000 santim plus 1,200 service and 3,000 delivery, for 28,200 total.
+4. Send `PATCH` to that Location with `{"status":"cancelled"}`. The first call returns 200. Repeating it returns 422 because cancellation is final.
+
+**Migration from Day 64** — Replace `dish_ids` with `items`. Remove the phone from order requests. The server derives it from the signed-in account. Older shell scripts using the previous payload are incompatible.
 
 ## Upload Pipeline Security
 

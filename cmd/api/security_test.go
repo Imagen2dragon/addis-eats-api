@@ -103,7 +103,7 @@ func TestSecurityAuditNineChecks(t *testing.T) {
 	}
 
 	// Check 3: BOLA fails with identical 404.
-	orderRR := doJSON(h, http.MethodPost, "/v1/orders", cust1Tok, map[string]any{"area": "Bole", "dish_ids": []string{"d1"}})
+	orderRR := doJSON(h, http.MethodPost, "/v1/orders", cust1Tok, map[string]any{"area": "Bole", "items": []orderItemRequest{{DishID: "d1", Quantity: 1}}})
 	var placed OrderResponse
 	_ = json.Unmarshal(orderRR.Body.Bytes(), &placed)
 

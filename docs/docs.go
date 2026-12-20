@@ -884,12 +884,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/main.ErrorResponse"
                         }
                     },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/main.ErrorResponse"
-                        }
-                    },
                     "413": {
                         "description": "Request Entity Too Large",
                         "schema": {
@@ -1132,19 +1126,11 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Bole"
                 },
-                "dish_ids": {
+                "items": {
                     "type": "array",
                     "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "d1",
-                        "d2"
-                    ]
-                },
-                "phone": {
-                    "type": "string",
-                    "example": "0911223344"
+                        "$ref": "#/definitions/main.orderItemRequest"
+                    }
                 }
             }
         },
@@ -1158,6 +1144,21 @@ const docTemplate = `{
                 "phone": {
                     "type": "string",
                     "example": "0911223344"
+                }
+            }
+        },
+        "main.orderItemRequest": {
+            "type": "object",
+            "properties": {
+                "dish_id": {
+                    "type": "string",
+                    "example": "d2"
+                },
+                "quantity": {
+                    "type": "integer",
+                    "maximum": 50,
+                    "minimum": 1,
+                    "example": 2
                 }
             }
         },
@@ -1230,6 +1231,20 @@ const docTemplate = `{
                 }
             }
         },
+        "order.Item": {
+            "type": "object",
+            "properties": {
+                "dish_id": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "unit_santim": {
+                    "type": "integer"
+                }
+            }
+        },
         "order.Order": {
             "type": "object",
             "properties": {
@@ -1248,10 +1263,13 @@ const docTemplate = `{
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/menu.Dish"
+                        "$ref": "#/definitions/order.Item"
                     }
                 },
                 "placed_at": {
+                    "type": "string"
+                },
+                "restaurant_id": {
                     "type": "string"
                 },
                 "service_fee_santim": {
