@@ -7,7 +7,7 @@ Content-Type: application/json
 
 {
   "area": "Bole",
-  "dish_ids": ["d1", "d2"]
+  "items": [{"dish_id":"d2","quantity":2}]
 }
 
 ### 3. Log in with Almaz's credentials
@@ -39,7 +39,7 @@ Content-Type: application/json
 
 {
   "area": "Bole",
-  "dish_ids": ["d1", "d2"]
+  "items": [{"dish_id":"d2","quantity":2}]
 }
 
 ### 6. Rotate refresh token (single-use)

@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
 )
 
 // MemoryStore stores orders in memory protected by a read-write mutex.
@@ -35,7 +33,7 @@ func newID() string {
 
 func cloneOrder(o *Order) Order {
 	cp := *o
-	cp.Items = append([]menu.Dish(nil), o.Items...)
+	cp.Items = slices.Clone(o.Items)
 	return cp
 }
 
@@ -46,6 +44,7 @@ func (s *MemoryStore) Create(o *Order) error {
 
 	o.ID = newID()
 	o.PlacedAt = time.Now()
+
 	stored := cloneOrder(o)
 	s.orders[o.ID] = &stored
 	return nil
@@ -108,12 +107,16 @@ func (s *MemoryStore) Page(f Filter, page, limit int) ([]Order, int, error) {
 }
 
 // Update persists changes to an existing order, or returns ErrNotFound.
-func (s *MemoryStore) Update(o *Order) error {
+func (s *MemoryStore) Update(o *Order, previous Status) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.orders[o.ID]; !ok {
+	current, ok := s.orders[o.ID]
+	if !ok {
 		return ErrNotFound
+	}
+	if current.Status != previous {
+		return ErrIllegalTransition
 	}
 	stored := cloneOrder(o)
 	s.orders[o.ID] = &stored

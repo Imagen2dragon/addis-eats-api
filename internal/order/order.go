@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/Imagen2dragon/addis-eats-api/internal/delivery"
-	"github.com/Imagen2dragon/addis-eats-api/internal/menu"
+
 	"github.com/Imagen2dragon/addis-eats-api/internal/user"
 	"github.com/Imagen2dragon/addis-eats-api/internal/validator"
 )
@@ -34,50 +34,45 @@ type Store interface {
 	Create(o *Order) error
 	ByID(id string) (Order, error)
 	Page(f Filter, page, limit int) ([]Order, int, error)
-	Update(o *Order) error
+	Update(o *Order, previous Status) error
 }
 
-// Order models a customer food order in Addis Eats.
+// Item preserves the per-unit price at checkout.
+type Item struct {
+	DishID     string `json:"dish_id"`
+	Quantity   int    `json:"quantity"`
+	UnitSantim int    `json:"unit_santim"`
+}
+
 type Order struct {
-	ID                string      `json:"id"`
-	UserID            string      `json:"user_id"`
-	CourierID         string      `json:"courier_id,omitempty"`
-	Area              string      `json:"area"`
-	Phone             user.Phone  `json:"-" swaggertype:"string"`
-	Items             []menu.Dish `json:"items"`
-	Status            Status      `json:"status" swaggertype:"string" enums:"placed,accepted,cooking,on_the_way,delivered,cancelled"`
-	SubtotalSantim    int         `json:"subtotal_santim"`
-	ServiceFeeSantim  int         `json:"service_fee_santim"`
-	DeliveryFeeSantim int         `json:"delivery_fee_santim"`
-	TotalSantimValue  int         `json:"total_santim"`
-	PlacedAt          time.Time   `json:"placed_at"`
+	RestaurantID      string     `json:"restaurant_id"`
+	ID                string     `json:"id"`
+	UserID            string     `json:"user_id"`
+	CourierID         string     `json:"courier_id,omitempty"`
+	Area              string     `json:"area"`
+	Phone             user.Phone `json:"-" swaggertype:"string"`
+	Items             []Item     `json:"items"`
+	Status            Status     `json:"status" swaggertype:"string" enums:"placed,accepted,cooking,on_the_way,delivered,cancelled"`
+	SubtotalSantim    int        `json:"subtotal_santim"`
+	ServiceFeeSantim  int        `json:"service_fee_santim"`
+	DeliveryFeeSantim int        `json:"delivery_fee_santim"`
+	TotalSantimValue  int        `json:"total_santim"`
+	PlacedAt          time.Time  `json:"placed_at"`
 }
 
-// HasRestaurant reports whether any item in the order belongs to restaurantID.
-func (o Order) HasRestaurant(restaurantID string) bool {
-	if restaurantID == "" {
-		return false
-	}
-	for _, d := range o.Items {
-		if d.RestaurantID == restaurantID {
-			return true
-		}
-	}
-	return false
-}
+func (o Order) HasRestaurant(id string) bool { return id != "" && o.RestaurantID == id }
 
-// New constructs a domain-valid Order in the Placed state for userID.
-func New(userID, area string, phone user.Phone, items []menu.Dish) (Order, error) {
+func New(userID, restaurantID, area string, phone user.Phone, items []Item) (Order, error) {
 	if len(items) == 0 {
 		return Order{}, &validator.Error{Fields: map[string]string{
-			"dish_ids": "must not be empty",
+			"items": "must not be empty",
 		}}
 	}
 
-	copied := make([]menu.Dish, len(items))
+	copied := make([]Item, len(items))
 	copy(copied, items)
 	o := Order{
-		UserID: userID,
+		UserID: userID, RestaurantID: restaurantID,
 		Area:   area,
 		Phone:  phone,
 		Items:  copied,
@@ -93,13 +88,13 @@ func New(userID, area string, phone user.Phone, items []menu.Dish) (Order, error
 func (o Order) SubtotalSantimValue() int {
 	total := 0
 	for _, d := range o.Items {
-		total += d.PriceSantim
+		total += d.UnitSantim * d.Quantity
 	}
 	return total
 }
 
 func serviceFeeSantim(subtotal int) int {
-	return int(float64(subtotal) * 0.05)
+	return subtotal / 20
 }
 
 // TotalSantim computes subtotal, 5% service fee, and delivery fee, storing them on o.
@@ -132,13 +127,13 @@ func (o *Order) TotalSantim() (int, error) {
 }
 
 // TransitionTo validates and applies a status change according to the order lifecycle.
-func (o *Order) TransitionTo(next Status) error {
+func (o *Order) TransitionTo(next Status, role user.Role) error {
 	allowed := false
 	switch o.Status {
 	case Placed:
 		allowed = next == Accepted || next == Cancelled
 	case Accepted:
-		allowed = next == Cooking || next == Cancelled
+		allowed = next == Cooking || (next == Cancelled && role == user.RoleRestaurant)
 	case Cooking:
 		allowed = next == OnTheWay
 	case OnTheWay:

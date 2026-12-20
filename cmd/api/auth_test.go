@@ -133,8 +133,8 @@ func TestProtectedOrderRoutesRequireValidJWT(t *testing.T) {
 	h := app.routes()
 
 	payload := map[string]any{
-		"area":     "Bole",
-		"dish_ids": []string{"d1", "d2"},
+		"area":  "Bole",
+		"items": []orderItemRequest{{DishID: "d1", Quantity: 1}},
 	}
 
 	// Public routes stay accessible without credentials.

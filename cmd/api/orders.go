@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -13,32 +14,33 @@ import (
 	"github.com/Imagen2dragon/addis-eats-api/internal/validator"
 )
 
+type orderItemRequest struct {
+	DishID   string `json:"dish_id" example:"d2"`
+	Quantity int    `json:"quantity" example:"2" minimum:"1" maximum:"50"`
+}
 type createOrderRequest struct {
-	Area    string   `json:"area" example:"Bole"`
-	Phone   string   `json:"phone,omitempty" example:"0911223344"`
-	DishIDs []string `json:"dish_ids" example:"d1,d2"`
+	Area  string             `json:"area" example:"Bole"`
+	Items []orderItemRequest `json:"items"`
 }
 
 func (in *createOrderRequest) Normalize() {
 	in.Area = strings.TrimSpace(in.Area)
-	if in.Phone != "" {
-		in.Phone = validator.NormalizePhone(in.Phone)
+	for i := range in.Items {
+		in.Items[i].DishID = strings.TrimSpace(in.Items[i].DishID)
 	}
 }
 
 func (in createOrderRequest) Validate(v *validator.Validator) {
-	v.Check(in.Area != "", "area", "must be provided")
-	if in.Area != "" {
-		v.Check(validator.In(in.Area, delivery.ServedAreas...), "area", "must be a served delivery area")
+	v.Check(validator.In(in.Area, delivery.ServedAreas...), "area", "must be a served delivery area")
+	v.Check(len(in.Items) > 0 && len(in.Items) <= 50, "items", "provide 1 to 50 items")
+	seen := make(map[string]bool)
+	for i, item := range in.Items {
+		key := fmt.Sprintf("items[%d].", i)
+		v.Check(item.DishID != "", key+"dish_id", "must be provided")
+		v.Check(!seen[item.DishID], key+"dish_id", "duplicate dish, use quantity instead")
+		seen[item.DishID] = true
+		v.Check(item.Quantity >= 1 && item.Quantity <= 50, key+"quantity", "must be between 1 and 50")
 	}
-
-	if in.Phone != "" {
-		v.Check(validator.Matches(in.Phone, validator.PhoneRx), "phone", "must be a valid TeleBirr number")
-	}
-
-	v.Check(len(in.DishIDs) > 0, "dish_ids", "must not be empty")
-	v.Check(len(in.DishIDs) <= 50, "dish_ids", "must not contain more than 50 items")
-	v.Check(validator.Unique(in.DishIDs), "dish_ids", "must not contain duplicates")
 }
 
 // Role-specific PATCH DTOs prevent mass assignment (OWASP API3:2023):
@@ -93,35 +95,39 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	phone := user.Phone(in.Phone)
-	if phone == "" {
-		u, err := app.users.ByID(claims.Sub)
-		if err != nil {
-			if errors.Is(err, user.ErrNotFound) {
-				app.invalidToken(w)
-				return
-			}
-			app.serverError(w, r, err)
-			return
-		}
-		phone = u.Phone
+	customer, err := app.users.ByID(claims.Sub)
+	if errors.Is(err, user.ErrNotFound) {
+		app.invalidToken(w)
+		return
+	}
+	if err != nil {
+		app.serverError(w, r, err)
+		return
 	}
 
-	items := make([]menu.Dish, 0, len(in.DishIDs))
-	for _, id := range in.DishIDs {
-		d, err := app.dishes.ByID(id)
+	items := make([]order.Item, 0, len(in.Items))
+	var restaurantID string
+	for i, line := range in.Items {
+		d, err := app.dishes.ByID(line.DishID)
+		if errors.Is(err, menu.ErrNotFound) {
+			v.AddError(fmt.Sprintf("items[%d].dish_id", i), "unknown dish")
+			continue
+		}
 		if err != nil {
-			if errors.Is(err, menu.ErrNotFound) {
-				app.failedValidation(w, map[string]string{"dish_ids": "unknown dish " + id})
-				return
-			}
 			app.handleError(w, r, err)
 			return
 		}
-		items = append(items, d)
+		if len(items) == 0 {
+			restaurantID = d.RestaurantID
+		}
+		v.Check(d.RestaurantID == restaurantID, "items", "all dishes must belong to one restaurant")
+		items = append(items, order.Item{DishID: d.ID, Quantity: line.Quantity, UnitSantim: d.PriceSantim})
 	}
-
-	o, err := order.New(claims.Sub, in.Area, phone, items)
+	if !v.Valid() {
+		app.failedValidation(w, v.Errors)
+		return
+	}
+	o, err := order.New(claims.Sub, restaurantID, in.Area, customer.Phone, items)
 	if err != nil {
 		app.handleError(w, r, err)
 		return
@@ -132,6 +138,7 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Location", "/v1/orders/"+o.ID)
 	writeJSON(w, http.StatusCreated, envelope{"data": o})
 }
@@ -304,7 +311,6 @@ func (app *application) decodeOrderPatch(w http.ResponseWriter, r *http.Request,
 // @Failure      401   {object}  ErrorResponse
 // @Failure      403   {object}  ErrorResponse
 // @Failure      404   {object}  ErrorResponse
-// @Failure      409   {object}  ErrorResponse
 // @Failure      413   {object}  ErrorResponse
 // @Failure      422   {object}  ErrorResponse
 // @Failure      429   {object}  ErrorResponse
@@ -347,7 +353,7 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 
 	var next order.Status
 	if err := json.Unmarshal([]byte(`"`+*rawStatus+`"`), &next); err != nil {
-		app.badRequest(w, "invalid order status")
+		app.failedValidation(w, map[string]string{"status": "unknown status"})
 		return
 	}
 
@@ -356,11 +362,7 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if claims.Role == user.RoleCustomer && !canCancelOrder(claims, o) {
-		app.conflict(w, "orders can only be cancelled while placed")
-		return
-	}
-
+	previous := o.Status
 	if rawCourierID != nil {
 		courier, err := app.users.ByID(strings.TrimSpace(*rawCourierID))
 		if err != nil || courier.Role != user.RoleCourier {
@@ -370,12 +372,12 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		o.CourierID = courier.ID
 	}
 
-	if err := o.TransitionTo(next); err != nil {
+	if err := o.TransitionTo(next, claims.Role); err != nil {
 		app.handleError(w, r, err)
 		return
 	}
 
-	if err := app.orders.Update(&o); err != nil {
+	if err := app.orders.Update(&o, previous); err != nil {
 		app.handleError(w, r, err)
 		return
 	}
